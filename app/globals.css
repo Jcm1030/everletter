@@ -1,0 +1,446 @@
+@import "tailwindcss";
+
+:root {
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-playfair: "Playfair Display", Georgia, serif;
+  --font-lora: "Lora", Georgia, serif;
+  --font-script: "Dancing Script", cursive;
+  --font-handwritten: "Caveat", cursive;
+  --font-typewriter: "Courier Prime", ui-monospace, SFMono-Regular, monospace;
+  --font-poetic: "Fraunces", Georgia, serif;
+  --ivory-50: #fcf8f3;
+  --ivory-100: #f6efe6;
+  --ivory-200: #ede1d2;
+  --blush-50: #fdf3f4;
+  --blush-100: #f7dfe3;
+  --blush-200: #efc8cf;
+  --rose-400: #cf7286;
+  --rose-500: #b8536b;
+  --rose-600: #9b3b54;
+  --rose-700: #7c2b41;
+  --gold-300: #dec49a;
+  --gold-400: #c8a26b;
+  --gold-500: #a8824c;
+  --sage-100: #eef3ec;
+  --sage-400: #8fa189;
+  --sage-600: #6f836a;
+  --ink-900: #2d1f24;
+  --ink-700: #5e4b51;
+  --ink-500: #856f76;
+  --border-soft: rgba(184, 83, 107, 0.14);
+  --border-gold: rgba(200, 162, 107, 0.35);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--ivory-50);
+    color: var(--ink-900);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+  }
+}
+
+.font-letter-playfair {
+  font-family: var(--font-playfair), Georgia, serif;
+}
+
+.font-letter-lora {
+  font-family: var(--font-lora), Georgia, serif;
+}
+
+.font-letter-script {
+  font-family: var(--font-script), cursive;
+}
+
+.font-letter-handwritten {
+  font-family: var(--font-handwritten), cursive;
+}
+
+.font-letter-typewriter {
+  font-family: var(--font-typewriter), ui-monospace, monospace;
+}
+
+.font-letter-poetic {
+  font-family: var(--font-poetic), Georgia, serif;
+}
+
+.paper-grain {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(247, 223, 227, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 82% 14%, rgba(222, 196, 154, 0.25) 0%, transparent 42%),
+    radial-gradient(circle at 50% 85%, rgba(247, 223, 227, 0.32) 0%, transparent 50%);
+}
+
+.letter-card-shadow {
+  box-shadow:
+    0 18px 45px -20px rgba(45, 31, 36, 0.16),
+    0 2px 10px -2px rgba(200, 162, 107, 0.14);
+}
+
+.wax-seal-gradient {
+  background: radial-gradient(circle at 32% 28%, #cf7286 0%, #9b3b54 55%, #712337 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(255, 255, 255, 0.3),
+    inset 0 -4px 8px rgba(45, 14, 23, 0.45),
+    0 8px 18px -6px rgba(124, 43, 65, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .petal-drift,
+  .bloom-corner,
+  .envelope-arrive,
+  .wax-seal-break,
+  .letter-rise-paper {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Cinematic Letter-Opening Keyframes (GPU-composited transform/opacity only) */
+@keyframes everletter-bloom-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes everletter-bloom-burst {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes everletter-petal-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(28px, 108vh, 0) rotate(220deg);
+  }
+}
+
+@keyframes everletter-envelope-arrive {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 34px, 0) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes everletter-seal-fracture {
+  0% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    opacity: 0.95;
+    transform: scale(1.12) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38) rotate(12deg);
+  }
+}
+
+@keyframes everletter-letter-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 72px, 0) scale(0.92) rotate(-1.2deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, -18px, 0) scale(0.99) rotate(0.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, -28px, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes everletter-sheet-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.bloom-corner {
+  animation: everletter-bloom-in 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bloom-burst {
+  animation: everletter-bloom-burst 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.petal-drift {
+  animation: everletter-petal-fall var(--petal-duration, 10s) linear var(--petal-delay, 0s) infinite;
+}
+
+.envelope-arrive {
+  animation: everletter-envelope-arrive 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.wax-seal-break {
+  animation: everletter-seal-fracture 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.letter-rise-paper {
+  animation: everletter-letter-rise 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.letter-sheet-reveal {
+  animation: everletter-sheet-reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes everletter-hero-petal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) rotate(-6deg);
+  }
+  18% {
+    opacity: 0.65;
+  }
+  82% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(26px, 420px, 0) rotate(135deg);
+  }
+}
+
+@keyframes everletter-soft-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.hero-petal {
+  animation: everletter-hero-petal var(--petal-duration, 14s) linear var(--petal-delay, 0s) infinite;
+}
+
+.soft-float {
+  animation: everletter-soft-float 7s ease-in-out infinite;
+}
+
+/* Reusable Stationery Paper & Envelope Textures */
+.artifact-texture-vellum {
+  background-image:
+    radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 82% 84%, rgba(200, 162, 107, 0.08) 0%, transparent 48%);
+}
+
+.artifact-texture-linen {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(130, 108, 92, 0.03) 0px,
+      rgba(130, 108, 92, 0.03) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(130, 108, 92, 0.025) 0px,
+      rgba(130, 108, 92, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.artifact-texture-deckled {
+  background-image:
+    radial-gradient(circle at 15% 22%, rgba(200, 162, 107, 0.14) 0%, transparent 46%),
+    radial-gradient(circle at 85% 75%, rgba(184, 83, 107, 0.09) 0%, transparent 50%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(140, 114, 88, 0.025) 0px,
+      rgba(140, 114, 88, 0.025) 2px,
+      transparent 2px,
+      transparent 7px
+    );
+}
+
+.artifact-texture-silk {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.32) 0%, transparent 42%, rgba(222, 196, 154, 0.16) 72%, rgba(255, 255, 255, 0.24) 100%);
+}
+
+.artifact-texture-ruled {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 27px,
+      rgba(184, 152, 118, 0.14) 28px
+    );
+}
+
+@keyframes everletter-letter-unfold {
+  0% {
+    opacity: 0.72;
+    transform: perspective(1000px) rotateX(26deg) scaleY(0.84) translate3d(0, 10px, 0);
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(1000px) rotateX(-5deg) scaleY(1.01) translate3d(0, -2px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) rotateX(0deg) scaleY(1) translate3d(0, 0, 0);
+  }
+}
+
+.letter-unfold-reveal {
+  transform-origin: top center;
+  animation: everletter-letter-unfold 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-petal,
+  .soft-float,
+  .letter-unfold-reveal,
+  .letter-sheet-reveal,
+  .tap-bloom-particle,
+  .tap-bloom-aura,
+  .tap-bloom-petal,
+  .tap-bloom-sepal,
+  .tap-bloom-secret-reveal {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Tap to Bloom Botanical Rose Animations (GPU transform/opacity only) */
+@keyframes tap-bloom-particle-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.75) rotate(0deg);
+  }
+  25% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bloom-dx, 14px), var(--bloom-dy, -36px), 0)
+      scale(1.05) rotate(var(--bloom-rot, 34deg));
+  }
+}
+
+@keyframes tap-bloom-aura-pulse {
+  0% {
+    opacity: 0.28;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.62;
+    transform: scale(1);
+  }
+}
+
+@keyframes tap-bloom-message-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.tap-bloom-petal {
+  transform-box: view-box;
+  will-change: transform, opacity;
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tap-bloom-sepal {
+  transform-box: view-box;
+  will-change: transform;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tap-bloom-particle {
+  animation: tap-bloom-particle-float var(--bloom-p-dur, 2.8s)
+    cubic-bezier(0.22, 1, 0.36, 1) var(--bloom-p-delay, 0.4s) forwards;
+  will-change: transform, opacity;
+}
+
+.tap-bloom-aura {
+  animation: tap-bloom-aura-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tap-bloom-secret-reveal {
+  animation: tap-bloom-message-in 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
