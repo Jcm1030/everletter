@@ -48,7 +48,7 @@ export const SUPPORT_COPY = {
     "Help to expand the EVERLETTER and for future developments. Core letter writing remains free—every contribution is completely optional and deeply appreciated.",
   qrPlaceholder: "Developer support QR code will appear here once configured.",
   qrInstructions:
-    "Open Maya or any InstaPay app, scan this QR code, and send your chosen amount.",
+    "Scan with Maya and send any amount you're comfortable with.",
   qrDownloadNote:
     "Note: Download this image to import in Maya if you are on the same device.",
   accountUnconfigured:

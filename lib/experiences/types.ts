@@ -70,6 +70,10 @@ export interface ExperienceMediaItem {
   kind: MediaAttachmentKind;
   url: string;
   caption?: string;
+  mediaId?: string;
+  mimeType?: string;
+  byteSize?: number;
+  fileName?: string;
 }
 
 export type InteractiveElementType =

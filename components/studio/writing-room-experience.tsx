@@ -77,7 +77,7 @@ import {
   type WritingRoomEnvironment,
 } from "@/lib/experiences/writing-room";
 import { getStudioCopy } from "@/lib/i18n-copy";
-import type { LetterMusic } from "@/lib/letters/types";
+import type { LetterDeliveryStatus, LetterMusic } from "@/lib/letters/types";
 import { OCCASION_CATEGORIES, getOccasionDisplayName } from "@/lib/occasions";
 
 type FloatingDrawerKind = "none" | "write" | "design" | "delivery";
@@ -85,11 +85,14 @@ type DeliveryDrawerTab = "occasion" | "media" | "moments" | "send";
 
 export interface WritingRoomExperienceProps {
   syncState: DraftSyncState;
+  letterId?: string;
+  clientDraftKey?: string;
   occasionSlug: string;
   occasionName: string;
   creationMode: CreationMode;
   presetSlug: string | null;
   recipientName: string;
+  recipientEmail?: string;
   recipient: string;
   body: string;
   closing: string;
@@ -98,10 +101,17 @@ export interface WritingRoomExperienceProps {
   theme: ExperienceTheme;
   interactiveElements: InteractiveElement[];
   mediaItems: ExperienceMediaItem[];
+  allowMediaDownloads: boolean;
   selectedMusic: LetterMusic | null;
   trackInteractions: boolean;
   previewEvents: RecipientInteractionEvent[];
   notifyOnOpen: boolean;
+  notifyRecipientOnDelivery?: boolean;
+  notifySenderOnDelivery?: boolean;
+  notifyOnDeliveryFailure?: boolean;
+  senderTimezone?: string;
+  deliveryStatus?: LetterDeliveryStatus;
+  justCompletedAction?: "sent" | "scheduled" | null;
   scheduledAt: string;
   expiresAt: string;
   letterPassword: string;
@@ -121,6 +131,7 @@ export interface WritingRoomExperienceProps {
   onOpenPreview: () => void;
   onSelectOccasion: (slug: string) => void;
   onChangeRecipientName: (next: string) => void;
+  onChangeRecipientEmail?: (next: string) => void;
   onChangeRecipient: (next: string) => void;
   onChangeBody: (next: string) => void;
   onChangeClosing: (next: string) => void;
@@ -143,6 +154,10 @@ export interface WritingRoomExperienceProps {
     responseText?: string;
   }) => void;
   onToggleNotifyOnOpen: (next: boolean) => void;
+  onToggleNotifyRecipientOnDelivery?: (next: boolean) => void;
+  onToggleNotifySenderOnDelivery?: (next: boolean) => void;
+  onToggleNotifyOnDeliveryFailure?: (next: boolean) => void;
+  onToggleAllowMediaDownloads: (next: boolean) => void;
   onChangeScheduledAt: (next: string) => void;
   onChangeExpiresAt: (next: string) => void;
   onChangeLetterPassword: (next: string) => void;
@@ -161,11 +176,14 @@ const CAMERA_ORDER: WritingRoomCameraView[] = [
 
 export function WritingRoomExperience({
   syncState,
+  letterId,
+  clientDraftKey,
   occasionSlug,
   occasionName: _occasionName,
   creationMode,
   presetSlug,
   recipientName,
+  recipientEmail,
   recipient,
   body,
   closing,
@@ -174,10 +192,17 @@ export function WritingRoomExperience({
   theme,
   interactiveElements,
   mediaItems,
+  allowMediaDownloads,
   selectedMusic,
   trackInteractions,
   previewEvents,
   notifyOnOpen,
+  notifyRecipientOnDelivery,
+  notifySenderOnDelivery,
+  notifyOnDeliveryFailure,
+  senderTimezone,
+  deliveryStatus,
+  justCompletedAction,
   scheduledAt,
   expiresAt,
   letterPassword,
@@ -197,6 +222,7 @@ export function WritingRoomExperience({
   onOpenPreview,
   onSelectOccasion,
   onChangeRecipientName,
+  onChangeRecipientEmail,
   onChangeRecipient,
   onChangeBody,
   onChangeClosing,
@@ -214,6 +240,10 @@ export function WritingRoomExperience({
   onClearPreviewEvents,
   onRecordPreviewEvent,
   onToggleNotifyOnOpen,
+  onToggleNotifyRecipientOnDelivery,
+  onToggleNotifySenderOnDelivery,
+  onToggleNotifyOnDeliveryFailure,
+  onToggleAllowMediaDownloads,
   onChangeScheduledAt,
   onChangeExpiresAt,
   onChangeLetterPassword,
@@ -244,12 +274,22 @@ export function WritingRoomExperience({
   const activeEnvironment = resolveWritingRoomEnvironment(theme);
   const envSpec = ROOM_ENVIRONMENT_SPECS[activeEnvironment];
 
-  // Lock page scroll while inside full-screen Writing Room
+  // Lock page scroll & suppress floating corner widget while inside full-screen Writing Room
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    window.dispatchEvent(
+      new CustomEvent("everletter:overlay-visibility", {
+        detail: { source: "writing-room", hidden: true },
+      })
+    );
     return () => {
       document.body.style.overflow = previousOverflow;
+      window.dispatchEvent(
+        new CustomEvent("everletter:overlay-visibility", {
+          detail: { source: "writing-room", hidden: false },
+        })
+      );
     };
   }, []);
 
@@ -529,7 +569,7 @@ export function WritingRoomExperience({
           /* Graceful 2D Desk Sanctuary Fallback (renders when WebGL is unavailable) */
           <div
             data-testid="writing-room-2d-fallback"
-            className="relative flex h-full w-full items-center justify-center overflow-y-auto px-4 py-20 transition-colors duration-300"
+            className="relative flex h-full w-full items-center justify-center overflow-y-auto px-4 pb-36 pt-32 transition-colors duration-300 xl:pt-24"
             style={{
               background: `linear-gradient(180deg, ${envSpec.skyTop} 0%, ${envSpec.skyHorizon} 58%, #4a3228 58%, #37231b 100%)`,
             }}
@@ -615,62 +655,86 @@ export function WritingRoomExperience({
 
       {/* LAYER 1: MINIMAL TOP CONTEXTUAL BAR (Hidden in Zen collapse mode) */}
       {!hudCollapsed && (
-        <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+        <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3.5 xl:flex-nowrap">
           {/* Left: Back + Quiet Sync Status */}
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/15 bg-[#1e171a]/88 px-2.5 py-1.5 text-[#fcf8f3] shadow-lg">
+          <div className="pointer-events-auto order-1 flex shrink-0 items-center gap-2 rounded-2xl border border-white/15 bg-[#1e171a]/88 px-2 py-1.5 text-[#fcf8f3] shadow-lg backdrop-blur-md sm:px-3">
             <button
               type="button"
               onClick={handleBackNavigation}
-              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-medium text-[#fcf8f3] transition-colors hover:bg-white/12"
+              aria-label={
+                drawer !== "none" || cameraView !== "desk"
+                  ? wr.backToDesk
+                  : wr.exitStudio
+              }
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-xs font-medium text-[#fcf8f3] transition-colors hover:bg-white/12 sm:min-h-[40px] sm:px-2.5"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
                 {drawer !== "none" || cameraView !== "desk"
                   ? wr.backToDesk
                   : wr.exitStudio}
               </span>
             </button>
-            <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
-            <span className="whitespace-nowrap pr-1 text-[11px] font-medium text-[#e9dcd0]">
-              {syncLabel}
+            <span
+              className="hidden h-4 w-px bg-white/15 md:inline-block"
+              aria-hidden="true"
+            />
+            <span
+              title={syncLabel}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap pr-1 text-[11px] font-medium text-[#e9dcd0]"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  syncState === "saved"
+                    ? "bg-[#8fa189]"
+                    : syncState === "error"
+                      ? "bg-[#cf7286]"
+                      : "bg-[#c8a26b]"
+                }`}
+              />
+              <span className="hidden md:inline">{syncLabel}</span>
             </span>
           </div>
 
-          {/* Center: Room Atmosphere Selector (Morning / Rainy / Sunset / Moonlit) */}
-          <div
-            role="group"
-            aria-label={copy.theme.background}
-            className="pointer-events-auto flex items-center gap-1 overflow-x-auto rounded-2xl border border-white/15 bg-[#1e171a]/88 p-1 text-[#fcf8f3] shadow-lg"
-          >
-            {WRITING_ROOM_ENVIRONMENT_IDS.map((envId) => {
-              const active = activeEnvironment === envId;
-              return (
-                <button
-                  key={envId}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleEnvironmentChange(envId)}
-                  className={`min-h-[34px] whitespace-nowrap shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    active
-                      ? "bg-[#c8a26b] text-[#1e171a]"
-                      : "text-[#e9dcd0] hover:bg-white/10"
-                  }`}
-                >
-                  {wr.environments[envId]}
-                </button>
-              );
-            })}
+          {/* Center: Room Atmosphere Selector (Morning / Rainy / Sunset / Moonlit)
+              Renders cleanly on its own centered row below <xl, and centered inline on xl+ */}
+          <div className="pointer-events-none order-3 flex w-full justify-center xl:order-2 xl:w-auto">
+            <div
+              role="group"
+              aria-label={copy.theme.background}
+              className="no-scrollbar pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/15 bg-[#1e171a]/88 p-1.5 text-[#fcf8f3] shadow-lg backdrop-blur-md"
+            >
+              {WRITING_ROOM_ENVIRONMENT_IDS.map((envId) => {
+                const active = activeEnvironment === envId;
+                return (
+                  <button
+                    key={envId}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleEnvironmentChange(envId)}
+                    className={`min-h-[38px] whitespace-nowrap shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors sm:min-h-[40px] sm:px-4 ${
+                      active
+                        ? "bg-[#c8a26b] text-[#1e171a]"
+                        : "text-[#e9dcd0] hover:bg-white/10"
+                    }`}
+                  >
+                    {wr.environments[envId]}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Right: Undo, Redo, Save, 2D Studio, Preview, Send */}
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-white/15 bg-[#1e171a]/88 px-2 py-1.5 text-[#fcf8f3] shadow-lg">
+          {/* Right: Undo, Redo | Save, 2D Studio | Preview, Send */}
+          <div className="pointer-events-auto order-2 flex shrink-0 items-center gap-1 rounded-2xl border border-white/15 bg-[#1e171a]/88 px-1.5 py-1.5 text-[#fcf8f3] shadow-lg backdrop-blur-md sm:gap-1.5 sm:px-2.5 xl:order-3">
             <button
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
               aria-label={wr.undo}
               title={wr.undo}
-              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-xs text-[#fcf8f3] transition-colors hover:bg-white/12 disabled:opacity-35"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs text-[#fcf8f3] transition-colors hover:bg-white/12 disabled:opacity-35 sm:h-10 sm:w-10"
             >
               <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -680,36 +744,54 @@ export function WritingRoomExperience({
               disabled={!canRedo}
               aria-label={wr.redo}
               title={wr.redo}
-              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-xs text-[#fcf8f3] transition-colors hover:bg-white/12 disabled:opacity-35"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs text-[#fcf8f3] transition-colors hover:bg-white/12 disabled:opacity-35 sm:h-10 sm:w-10"
             >
               <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+
+            <span
+              className="mx-0.5 hidden h-5 w-px shrink-0 bg-white/15 sm:inline-block"
+              aria-hidden="true"
+            />
+
             <button
               type="button"
               onClick={() => {
                 onSaveNow();
                 showToast(syncLabel);
               }}
-              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-medium text-[#fcf8f3] transition-colors hover:bg-white/12"
+              aria-label={wr.saveNow}
+              title={wr.saveNow}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-xs font-medium text-[#fcf8f3] transition-colors hover:bg-white/12 sm:h-10 sm:w-auto sm:px-3"
             >
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{wr.saveNow}</span>
+              <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">{wr.saveNow}</span>
             </button>
             <button
               type="button"
               onClick={onSwitchTo2D}
-              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 px-2.5 py-1 text-xs font-medium text-[#e9dcd0] transition-colors hover:bg-white/12"
+              aria-label={wr.switchTo2D}
+              title={wr.switchTo2D}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 text-xs font-medium text-[#e9dcd0] transition-colors hover:bg-white/12 sm:h-10 sm:w-auto sm:px-3"
             >
-              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{wr.switchTo2D}</span>
+              <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">{wr.switchTo2D}</span>
             </button>
+
+            <span
+              className="mx-0.5 hidden h-5 w-px shrink-0 bg-white/15 sm:inline-block"
+              aria-hidden="true"
+            />
+
             <button
               type="button"
               onClick={onOpenPreview}
-              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl bg-white/14 px-2.5 py-1 text-xs font-semibold text-[#fcf8f3] transition-colors hover:bg-white/22"
+              aria-label={wr.preview}
+              title={wr.preview}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/14 text-xs font-semibold text-[#fcf8f3] transition-colors hover:bg-white/22 sm:h-10 sm:w-auto sm:px-3.5"
             >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{wr.preview}</span>
+              <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{wr.preview}</span>
             </button>
             <button
               type="button"
@@ -717,9 +799,9 @@ export function WritingRoomExperience({
                 setDeliveryTab("send");
                 setDrawer("delivery");
               }}
-              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#9b3b54] px-3 py-1 text-xs font-semibold text-[#fcf8f3] transition-colors hover:bg-[#7c2b41]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#9b3b54] px-3 text-xs font-semibold text-[#fcf8f3] transition-colors hover:bg-[#7c2b41] sm:h-10 sm:px-4"
             >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{wr.send}</span>
             </button>
           </div>
@@ -731,7 +813,7 @@ export function WritingRoomExperience({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-[#c8a26b]/45 bg-[#1e171a]/92 px-3.5 py-1.5 text-xs font-medium text-[#fcf8f3] shadow-lg"
+          className="pointer-events-none fixed left-1/2 top-[7.5rem] z-30 -translate-x-1/2 rounded-xl border border-[#c8a26b]/45 bg-[#1e171a]/92 px-4 py-2 text-xs font-medium text-[#fcf8f3] shadow-lg backdrop-blur-md xl:top-20"
         >
           {appliedToast}
         </div>
@@ -739,7 +821,7 @@ export function WritingRoomExperience({
 
       {/* Subtle WebGL Fallback Banner if rendered without GPU */}
       {webglUnavailable && !hudCollapsed && drawer === "none" && (
-        <div className="pointer-events-none fixed left-1/2 top-16 z-20 -translate-x-1/2 rounded-xl border border-white/15 bg-[#1e171a]/88 px-3 py-1 text-[11px] text-[#e9dcd0]">
+        <div className="pointer-events-none fixed left-1/2 top-[7.5rem] z-20 -translate-x-1/2 whitespace-nowrap rounded-xl border border-white/15 bg-[#1e171a]/88 px-3.5 py-1.5 text-[11px] text-[#e9dcd0] backdrop-blur-md xl:top-20">
           {wr.fallbackBanner}
         </div>
       )}
@@ -749,7 +831,7 @@ export function WritingRoomExperience({
         <div
           role="dialog"
           aria-label={wr.writeMode}
-          className="fixed inset-x-3 bottom-20 top-16 z-30 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] shadow-2xl sm:inset-x-6 sm:top-20"
+          className="fixed inset-x-3 bottom-32 top-[7.5rem] z-30 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] shadow-2xl sm:inset-x-6 xl:top-20"
         >
           <div className="flex items-center justify-between border-b border-[#c8a26b]/25 bg-[#f6efe6] px-4 py-3">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#7c2b41]">
@@ -767,7 +849,7 @@ export function WritingRoomExperience({
                   setCameraView("design");
                   setDrawer("design");
                 }}
-                className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#c8a26b]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#7c2b41] hover:bg-[#fdf3f4]"
+                className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#c8a26b]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#7c2b41] hover:bg-[#fdf3f4]"
               >
                 <Palette className="h-3 w-3" aria-hidden="true" />
                 <span>{wr.designMode}</span>
@@ -779,7 +861,7 @@ export function WritingRoomExperience({
                   setCameraView("desk");
                 }}
                 aria-label={wr.backToDesk}
-                className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg bg-[#9b3b54] px-3 py-1 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41]"
+                className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-lg bg-[#9b3b54] px-3 py-1 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41]"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>{wr.backToDesk}</span>
@@ -803,7 +885,7 @@ export function WritingRoomExperience({
                   onChange={(e) => onChangeRecipientName(e.target.value)}
                   placeholder={copy.recipientNamePlaceholder}
                   maxLength={80}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
                 />
               </div>
 
@@ -821,7 +903,7 @@ export function WritingRoomExperience({
                   onChange={(e) => onChangeRecipient(e.target.value)}
                   placeholder={copy.salutationPlaceholder}
                   maxLength={80}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
                 />
               </div>
             </div>
@@ -859,7 +941,7 @@ export function WritingRoomExperience({
                   onChange={(e) => onChangeClosing(e.target.value)}
                   placeholder={copy.closingPlaceholder}
                   maxLength={60}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
                 />
               </div>
 
@@ -878,12 +960,12 @@ export function WritingRoomExperience({
                   onChange={(e) => onChangeSender(e.target.value)}
                   placeholder={copy.signaturePlaceholder}
                   maxLength={60}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] disabled:bg-[#f6efe6] disabled:text-[#856f76] focus:border-[#9b3b54] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] disabled:bg-[#f6efe6] disabled:text-[#856f76] focus:border-[#9b3b54] focus:outline-none"
                 />
               </div>
             </div>
 
-            <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs font-medium text-[#5e4b51]">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-[#5e4b51]">
               <input
                 type="checkbox"
                 checked={isAnonymous}
@@ -900,83 +982,83 @@ export function WritingRoomExperience({
       {drawer === "design" && !hudCollapsed && (
         <aside
           aria-label={wr.designMode}
-          className="fixed bottom-20 right-3 left-3 z-30 flex max-h-[58dvh] flex-col overflow-hidden rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] shadow-2xl sm:left-auto sm:top-16 sm:bottom-20 sm:w-[400px] sm:max-h-none"
+          className="fixed bottom-32 right-3 left-3 z-30 flex max-h-[58dvh] flex-col overflow-hidden rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] shadow-2xl sm:left-auto sm:top-[7.5rem] sm:bottom-32 sm:w-[420px] sm:max-h-none xl:top-20"
         >
           <div className="flex items-center justify-between border-b border-[#c8a26b]/25 bg-[#f6efe6] px-4 py-3">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#7c2b41]">
               <Palette className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{wr.designMode}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDrawer("none");
-                setCameraView("desk");
-              }}
-              aria-label={wr.backToDesk}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{wr.backToDesk}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawer("none");
+                  setCameraView("desk");
+                }}
+                aria-label={wr.backToDesk}
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-white px-3.5 py-1.5 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{wr.backToDesk}</span>
+              </button>
+            </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
-            {/* Envelope Quick Inspection Actions when customizing envelope */}
-            {(cameraView === "envelope" || customizerTab === "envelope") && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#c8a26b]/30 bg-[#f6efe6]/80 p-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEnvelopeSide((prev) =>
-                      prev === "back" ? "front" : "back"
-                    )
-                  }
-                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
-                >
-                  <FlipHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{wr.flipEnvelope}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEnvelopeSide("back");
-                    setEnvelopeFlapOpen((prev) => !prev);
-                  }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
-                >
-                  <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{envelopeFlapOpen ? wr.closeFlap : wr.openFlap}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Drag-and-Drop / Tap Decorations onto Letter Sheet */}
-            <div className="rounded-2xl border border-[#c8a26b]/30 bg-[#f6efe6]/70 p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7c2b41]">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{wr.decorationsTitle}</span>
-                </span>
-                <span className="text-[11px] text-[#5e4b51]">
-                  {wr.decorationsHint}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                {DRAGGABLE_LETTER_DECORATIONS.map((decor) => (
+            <div className="flex-1 space-y-4 overflow-y-auto p-4">
+              {/* Envelope Quick Inspection Actions when customizing envelope */}
+              {(cameraView === "envelope" || customizerTab === "envelope") && (
+                <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#c8a26b]/30 bg-[#f6efe6]/80 p-3">
                   <button
-                    key={decor.id}
                     type="button"
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggedDecorId(decor.id);
-                      e.dataTransfer?.setData("text/plain", decor.id);
-                    }}
-                    onDragEnd={() => setDraggedDecorId(null)}
-                    onClick={() => applyDecorationOption(decor)}
-                    className="inline-flex min-h-[36px] cursor-grab items-center gap-2 rounded-xl border border-[#c8a26b]/35 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#2d1f24] transition-colors hover:border-[#9b3b54] active:cursor-grabbing"
+                    onClick={() =>
+                      setEnvelopeSide((prev) =>
+                        prev === "back" ? "front" : "back"
+                      )
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
                   >
+                    <FlipHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{wr.flipEnvelope}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEnvelopeSide("back");
+                      setEnvelopeFlapOpen((prev) => !prev);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
+                  >
+                    <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{envelopeFlapOpen ? wr.closeFlap : wr.openFlap}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Drag-and-Drop / Tap Decorations onto Letter Sheet */}
+              <div className="rounded-2xl border border-[#c8a26b]/30 bg-[#f6efe6]/70 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7c2b41]">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{wr.decorationsTitle}</span>
+                  </span>
+                  <span className="text-[11px] text-[#5e4b51]">
+                    {wr.decorationsHint}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {DRAGGABLE_LETTER_DECORATIONS.map((decor) => (
+                    <button
+                      key={decor.id}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggedDecorId(decor.id);
+                        e.dataTransfer?.setData("text/plain", decor.id);
+                      }}
+                      onDragEnd={() => setDraggedDecorId(null)}
+                      onClick={() => applyDecorationOption(decor)}
+                      className="inline-flex min-h-[44px] cursor-grab items-center gap-2 rounded-xl border border-[#c8a26b]/35 bg-white px-3 py-2 text-left text-xs font-medium text-[#2d1f24] transition-colors hover:border-[#9b3b54] active:cursor-grabbing"
+                    >
                     <span
                       className="h-3 w-3 shrink-0 rounded-full"
                       style={{ backgroundColor: decor.accentHex }}
@@ -990,11 +1072,11 @@ export function WritingRoomExperience({
               </div>
 
               {/* Letter Drop Target Zones */}
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <p className="text-[11px] text-[#5e4b51]">
                   {wr.dragOntoLetterHint}
                 </p>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-2">
                   <div
                     role="region"
                     aria-label={wr.dropCornersZone}
@@ -1064,8 +1146,8 @@ export function WritingRoomExperience({
           className="fixed inset-0 z-40 flex items-end justify-center bg-[#1e171a]/70 p-0 sm:items-center sm:p-5"
         >
           <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] shadow-2xl sm:rounded-3xl">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c8a26b]/25 bg-[#f6efe6] px-4 py-3">
-              <div role="tablist" className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#c8a26b]/25 bg-[#f6efe6] px-4 py-3.5 sm:px-6">
+              <div role="tablist" className="flex flex-wrap items-center gap-2">
                 {(
                   [
                     { id: "occasion", label: copy.stage1Label },
@@ -1080,7 +1162,7 @@ export function WritingRoomExperience({
                     role="tab"
                     aria-selected={deliveryTab === tab.id}
                     onClick={() => setDeliveryTab(tab.id)}
-                    className={`min-h-[36px] whitespace-nowrap rounded-xl px-3 py-1 text-xs font-semibold transition-colors ${
+                    className={`min-h-[44px] whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                       deliveryTab === tab.id
                         ? "bg-[#9b3b54] text-[#fcf8f3]"
                         : "bg-white text-[#5e4b51] hover:text-[#2d1f24]"
@@ -1094,7 +1176,7 @@ export function WritingRoomExperience({
                 type="button"
                 onClick={() => setDrawer("none")}
                 aria-label={wr.backToDesk}
-                className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#c8a26b]/35 bg-white px-3 py-1 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c8a26b]/35 bg-white px-3.5 py-2 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{wr.backToDesk}</span>
@@ -1158,6 +1240,10 @@ export function WritingRoomExperience({
                   <MediaAttachmentsEditor
                     items={mediaItems}
                     onChange={onChangeMediaItems}
+                    letterId={letterId}
+                    clientDraftKey={clientDraftKey}
+                    allowMediaDownloads={allowMediaDownloads}
+                    onToggleAllowMediaDownloads={onToggleAllowMediaDownloads}
                   />
                   <MusicLinkPicker
                     value={selectedMusic}
@@ -1189,6 +1275,8 @@ export function WritingRoomExperience({
                   occasionSlug={occasionSlug}
                   occasionName={activeOccasionDisplay}
                   recipientName={recipientName}
+                  recipientEmail={recipientEmail}
+                  onChangeRecipientEmail={onChangeRecipientEmail}
                   recipient={recipient}
                   body={body}
                   closing={closing}
@@ -1205,6 +1293,17 @@ export function WritingRoomExperience({
                   onRecordPreviewEvent={onRecordPreviewEvent}
                   notifyOnOpen={notifyOnOpen}
                   onToggleNotifyOnOpen={onToggleNotifyOnOpen}
+                  notifyRecipientOnDelivery={notifyRecipientOnDelivery}
+                  onToggleNotifyRecipientOnDelivery={onToggleNotifyRecipientOnDelivery}
+                  notifySenderOnDelivery={notifySenderOnDelivery}
+                  onToggleNotifySenderOnDelivery={onToggleNotifySenderOnDelivery}
+                  notifyOnDeliveryFailure={notifyOnDeliveryFailure}
+                  onToggleNotifyOnDeliveryFailure={onToggleNotifyOnDeliveryFailure}
+                  senderTimezone={senderTimezone}
+                  deliveryStatus={deliveryStatus}
+                  justCompletedAction={justCompletedAction}
+                  allowMediaDownloads={allowMediaDownloads}
+                  onToggleAllowMediaDownloads={onToggleAllowMediaDownloads}
                   scheduledAt={scheduledAt}
                   onChangeScheduledAt={onChangeScheduledAt}
                   expiresAt={expiresAt}
@@ -1243,18 +1342,19 @@ export function WritingRoomExperience({
       )}
 
       {/* LAYER 3: CONTEXTUAL OBJECT BAR + COLLAPSIBLE BOTTOM CAMERA DOCK */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-3">
+      <div className="pointer-events-none fixed inset-x-0 bottom-3.5 z-20 flex flex-col items-center gap-2.5 px-3 sm:bottom-5 sm:gap-3 sm:px-5">
         {/* Selected Desk Object Mini Action Bar */}
         {!hudCollapsed && selectedObject && selectedObject !== "letter" && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-[#1e171a]/90 px-3 py-1.5 text-xs text-[#fcf8f3] shadow-lg">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#1e171a]/88 px-3.5 py-2 text-xs text-[#fcf8f3] shadow-lg backdrop-blur-md">
             <span className="pr-1 font-semibold text-[#dec49a]">
               {wr.objects[selectedObject]}
             </span>
+            <span className="hidden h-4 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
             <button
               type="button"
               onClick={() => handleRotateSelected(-Math.PI / 8)}
               aria-label={wr.rotateLeft}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-white/10 px-2.5 py-1 hover:bg-white/20"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-white/10 px-3 py-1.5 transition-colors hover:bg-white/20"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               <span>{wr.rotateLeft}</span>
@@ -1263,7 +1363,7 @@ export function WritingRoomExperience({
               type="button"
               onClick={() => handleRotateSelected(Math.PI / 8)}
               aria-label={wr.rotateRight}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-white/10 px-2.5 py-1 hover:bg-white/20"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-white/10 px-3 py-1.5 transition-colors hover:bg-white/20"
             >
               <RotateCw className="h-3 w-3" aria-hidden="true" />
               <span>{wr.rotateRight}</span>
@@ -1271,7 +1371,7 @@ export function WritingRoomExperience({
             <button
               type="button"
               onClick={handleResetDeskLayout}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 px-2.5 py-1 text-[#e9dcd0] hover:bg-white/10"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 px-3 py-1.5 text-[#e9dcd0] transition-colors hover:bg-white/10"
             >
               <span>{wr.resetDeskLayout}</span>
             </button>
@@ -1282,7 +1382,7 @@ export function WritingRoomExperience({
         <button
           type="button"
           onClick={() => setHudCollapsed((prev) => !prev)}
-          className="pointer-events-auto inline-flex min-h-[32px] items-center gap-1 rounded-full border border-white/15 bg-[#1e171a]/88 px-3 py-1 text-[11px] font-medium text-[#e9dcd0] shadow-md hover:bg-[#1e171a]"
+          className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-[#1e171a]/88 px-4 py-1.5 text-[11px] font-medium text-[#e9dcd0] shadow-md backdrop-blur-md transition-colors hover:bg-[#1e171a]"
         >
           {hudCollapsed ? (
             <>
@@ -1301,7 +1401,7 @@ export function WritingRoomExperience({
         {!hudCollapsed && (
           <nav
             aria-label={`${wr.roomAria} dock`}
-            className="pointer-events-auto flex max-w-[96vw] items-center gap-1 overflow-x-auto rounded-2xl border border-white/15 bg-[#1e171a]/90 p-1.5 text-[#fcf8f3] shadow-2xl"
+            className="no-scrollbar pointer-events-auto flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/15 bg-[#1e171a]/88 p-2 text-[#fcf8f3] shadow-2xl backdrop-blur-md sm:gap-2 sm:p-2"
           >
             {CAMERA_ORDER.map((viewId) => {
               const active = cameraView === viewId;
@@ -1311,7 +1411,7 @@ export function WritingRoomExperience({
                   type="button"
                   aria-pressed={active}
                   onClick={() => selectCameraView(viewId)}
-                  className={`min-h-[40px] whitespace-nowrap shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[42px] whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors sm:px-4 ${
                     active
                       ? "bg-[#9b3b54] text-[#fcf8f3]"
                       : "text-[#e9dcd0] hover:bg-white/10"
@@ -1322,7 +1422,7 @@ export function WritingRoomExperience({
               );
             })}
 
-            <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
+            <span className="mx-1.5 h-6 w-px shrink-0 bg-white/18" aria-hidden="true" />
 
             <button
               type="button"
@@ -1330,7 +1430,7 @@ export function WritingRoomExperience({
                 setDeliveryTab("moments");
                 setDrawer("delivery");
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border border-[#c8a26b]/35 bg-white/8 px-3 py-1.5 text-xs font-medium text-[#f5e7d0] hover:bg-white/15"
+              className="inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border border-[#c8a26b]/35 bg-white/8 px-3.5 py-2 text-xs font-medium text-[#f5e7d0] transition-colors hover:bg-white/15 sm:px-4"
             >
               <Heart className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{wr.momentsAndDelivery}</span>

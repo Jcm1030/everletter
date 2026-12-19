@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Envelope } from "@/components/artifact/envelope";
@@ -67,7 +68,16 @@ import {
   getGuidedWizardStages,
   validateStepProgression,
 } from "@/lib/letters/drafts";
-import type { LetterDraftPayload, LetterMusic } from "@/lib/letters/types";
+import {
+  getLocalTimeZone,
+  localDateTimeInputToUtcIso,
+  utcIsoToLocalDateTimeInput,
+} from "@/lib/letters/timezone";
+import type {
+  LetterDeliveryStatus,
+  LetterDraftPayload,
+  LetterMusic,
+} from "@/lib/letters/types";
 import { parseMusicLink } from "@/lib/music/links";
 import {
   OCCASION_CATEGORIES,
@@ -91,16 +101,6 @@ function generateUuidV4(): string {
   });
 }
 
-function toDatetimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 interface EditableHistorySnapshot {
   recipientName: string;
   recipient: string;
@@ -116,6 +116,7 @@ interface LetterComposerPreviewProps {
   initialOccasionSlug?: string;
   initialPresetSlug?: string;
   initialDraftId?: string;
+  initialTemplateId?: string;
   initialWorkspaceMode?: "2d" | "3d";
   showStudioHeader?: boolean;
 }
@@ -124,25 +125,37 @@ export function LetterComposerPreview({
   initialOccasionSlug,
   initialPresetSlug,
   initialDraftId,
+  initialTemplateId,
   initialWorkspaceMode = "2d",
   showStudioHeader = false,
 }: LetterComposerPreviewProps) {
   const { locale } = useLocale();
   const copy = getStudioCopy(locale);
 
-  const initialPreset = initialPresetSlug
-    ? findExperiencePreset(initialPresetSlug)
+  const trimmedPresetSlug = initialPresetSlug?.trim() ?? "";
+  const trimmedOccasionSlug = initialOccasionSlug?.trim() ?? "";
+
+  const initialPreset = trimmedPresetSlug
+    ? findExperiencePreset(trimmedPresetSlug)
     : undefined;
+  const isInvalidPresetParam = Boolean(trimmedPresetSlug && !initialPreset);
+
+  const matchedOccasion = trimmedOccasionSlug
+    ? OCCASION_CATEGORIES.find((item) => item.slug === trimmedOccasionSlug)
+    : undefined;
+  const isInvalidOccasionParam = Boolean(
+    trimmedOccasionSlug && !matchedOccasion
+  );
 
   const initialOccasion =
-    OCCASION_CATEGORIES.find((item) => item.slug === initialOccasionSlug) ??
+    matchedOccasion ??
     (initialPreset
       ? OCCASION_CATEGORIES.find((item) => item.name === initialPreset.occasion)
       : undefined) ??
     OCCASION_CATEGORIES[0];
 
   const defaultPreset = initialPreset ?? EXPERIENCE_PRESETS[0];
-  const startInPreset = Boolean(initialPreset) || !initialOccasionSlug;
+  const startInPreset = Boolean(initialPreset) || !matchedOccasion;
 
   // Workspace mode & guided wizard state
   const [workspaceMode, setWorkspaceMode] = useState<"2d" | "3d">(
@@ -205,11 +218,25 @@ export function LetterComposerPreview({
     InteractiveElement[]
   >(initialPreset ? initialPreset.interactiveElements : []);
   const [mediaItems, setMediaItems] = useState<ExperienceMediaItem[]>([]);
+  const [allowMediaDownloads, setAllowMediaDownloads] = useState(true);
   const [selectedMusic, setSelectedMusic] = useState<LetterMusic | null>(null);
 
   // Delivery & insights settings
   const [trackInteractions, setTrackInteractions] = useState(false);
   const [notifyOnOpen, setNotifyOnOpen] = useState(true);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [notifyRecipientOnDelivery, setNotifyRecipientOnDelivery] =
+    useState(true);
+  const [notifySenderOnDelivery, setNotifySenderOnDelivery] = useState(true);
+  const [notifyOnDeliveryFailure, setNotifyOnDeliveryFailure] = useState(true);
+  const [senderTimezone, setSenderTimezone] = useState<string>(() =>
+    getLocalTimeZone()
+  );
+  const [deliveryStatus, setDeliveryStatus] =
+    useState<LetterDeliveryStatus>("draft");
+  const [justCompletedAction, setJustCompletedAction] = useState<
+    "sent" | "scheduled" | null
+  >(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
   const [letterPassword, setLetterPassword] = useState("");
@@ -227,6 +254,8 @@ export function LetterComposerPreview({
   const [liveFlapOpen, setLiveFlapOpen] = useState(false);
   const [customizerFocusTab, setCustomizerFocusTab] =
     useState<CustomizerFocusTab>("all");
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [dismissedQueryNotice, setDismissedQueryNotice] = useState(false);
   const [previewingPreset, setPreviewingPreset] =
     useState<ExperiencePreset | null>(null);
   const [previousWritingSnapshot, setPreviousWritingSnapshot] = useState<{
@@ -250,6 +279,17 @@ export function LetterComposerPreview({
   });
 
   const wizardTopRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobilePreviewOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobilePreviewOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobilePreviewOpen]);
 
   const applyDraftPayload = useCallback((parsed: Partial<LetterDraftPayload>) => {
     if (parsed.id) {
@@ -332,6 +372,9 @@ export function LetterComposerPreview({
         sanitizeMediaItems(parsed.mediaItems, { allowBlob: false })
       );
     }
+    if (typeof parsed.allowMediaDownloads === "boolean") {
+      setAllowMediaDownloads(parsed.allowMediaDownloads);
+    }
     if (typeof parsed.musicUrl === "string" && parsed.musicUrl) {
       const musicResult = parseMusicLink(parsed.musicUrl);
       if (musicResult.valid) {
@@ -346,21 +389,78 @@ export function LetterComposerPreview({
     if (typeof parsed.notifyOnOpen === "boolean") {
       setNotifyOnOpen(parsed.notifyOnOpen);
     }
+    if (typeof parsed.recipientEmail === "string") {
+      setRecipientEmail(parsed.recipientEmail);
+    }
+    if (typeof parsed.notifyRecipientOnDelivery === "boolean") {
+      setNotifyRecipientOnDelivery(parsed.notifyRecipientOnDelivery);
+    }
+    if (typeof parsed.notifySenderOnDelivery === "boolean") {
+      setNotifySenderOnDelivery(parsed.notifySenderOnDelivery);
+    }
+    if (typeof parsed.notifyOnDeliveryFailure === "boolean") {
+      setNotifyOnDeliveryFailure(parsed.notifyOnDeliveryFailure);
+    }
+    const resolvedTz =
+      typeof parsed.senderTimezone === "string" && parsed.senderTimezone
+        ? parsed.senderTimezone
+        : getLocalTimeZone();
+    setSenderTimezone(resolvedTz);
     if (parsed.scheduledAt !== undefined) {
-      setScheduledAt(toDatetimeLocalValue(parsed.scheduledAt));
+      setScheduledAt(utcIsoToLocalDateTimeInput(parsed.scheduledAt, resolvedTz));
     }
     if (parsed.expiresAt !== undefined) {
-      setExpiresAt(toDatetimeLocalValue(parsed.expiresAt));
+      setExpiresAt(utcIsoToLocalDateTimeInput(parsed.expiresAt, resolvedTz));
     }
     if (typeof parsed.hasPassword === "boolean") {
       setHasExistingPassword(parsed.hasPassword);
     }
-    if (parsed.status === "sent" && parsed.shareToken) {
+    const resolvedDeliveryStatus: LetterDeliveryStatus =
+      parsed.deliveryStatus ??
+      (parsed.status === "sent" ? "delivered" : "draft");
+    setDeliveryStatus(resolvedDeliveryStatus);
+    if (resolvedDeliveryStatus === "delivered" && parsed.shareToken) {
       setSentShareUrl(`/letter/${parsed.shareToken}`);
+    } else {
+      setSentShareUrl(null);
     }
   }, []);
 
-  // Restore saved cloud draft by ?draft=<id> OR localStorage draft
+  const handleApplyPersonalTemplate = useCallback(
+    (template: PersonalTemplateRecord) => {
+      setCreationMode(template.creationMode);
+      setSelectedPresetSlug(template.presetSlug);
+      setOccasionName(template.occasion);
+      const matchedOcc = OCCASION_CATEGORIES.find(
+        (c) => c.name === template.occasion || c.slug === template.occasion
+      );
+      if (matchedOcc) {
+        setSelectedOccasionSlug(matchedOcc.slug);
+      }
+      setTheme({ ...template.theme });
+      setRecipient(template.recipient);
+      setSalutationTouched(true);
+      setBody(template.body);
+      setClosing(template.closing);
+      setSender(template.sender);
+      setInteractiveElements(
+        sanitizeInteractiveElements(template.interactiveElements)
+      );
+      setMediaItems(
+        sanitizeMediaItems(template.mediaItems, { allowBlob: false })
+      );
+      if (template.musicUrl) {
+        const parsed = parseMusicLink(template.musicUrl);
+        setSelectedMusic(parsed.valid ? parsed.link : null);
+      } else {
+        setSelectedMusic(null);
+      }
+      setTrackInteractions(template.trackInteractions);
+    },
+    []
+  );
+
+  // Restore saved cloud draft by ?draft=<id>, ?template=<id>, OR localStorage draft
   useEffect(() => {
     let active = true;
 
@@ -398,6 +498,51 @@ export function LetterComposerPreview({
         return;
       }
 
+      if (initialTemplateId) {
+        let applied = false;
+        try {
+          const res = await fetch("/api/templates");
+          if (res.ok) {
+            const data = (await res.json()) as {
+              templates?: PersonalTemplateRecord[];
+            };
+            const matched = Array.isArray(data.templates)
+              ? data.templates.find((item) => item.id === initialTemplateId)
+              : undefined;
+            if (active && matched) {
+              handleApplyPersonalTemplate(matched);
+              applied = true;
+            }
+          }
+        } catch {
+          // Fall back to private browser storage if offline
+        }
+
+        if (!applied) {
+          try {
+            const raw = window.localStorage.getItem(
+              "everletter:personal-templates"
+            );
+            if (raw) {
+              const parsed = JSON.parse(raw) as PersonalTemplateRecord[];
+              const matched = Array.isArray(parsed)
+                ? parsed.find((item) => item.id === initialTemplateId)
+                : undefined;
+              if (active && matched) {
+                handleApplyPersonalTemplate(matched);
+              }
+            }
+          } catch {
+            // Ignore malformed cache
+          }
+        }
+
+        if (active) {
+          setHydrated(true);
+        }
+        return;
+      }
+
       if (!initialOccasionSlug && !initialPresetSlug) {
         try {
           const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -423,9 +568,11 @@ export function LetterComposerPreview({
     applyDraftPayload,
     copy.draftLoadError,
     copy.draftLocalFallback,
+    handleApplyPersonalTemplate,
     initialDraftId,
     initialOccasionSlug,
     initialPresetSlug,
+    initialTemplateId,
   ]);
 
   // Persist local draft immediately & debounce-sync to authenticated cloud API
@@ -443,9 +590,11 @@ export function LetterComposerPreview({
       clientDraftKey,
       wizardStep: currentStep,
       maxCompletedStep,
+      deliveryStatus,
       occasionSlug: selectedOccasionSlug,
       paperTone: theme.paperTone,
       recipientName,
+      recipientEmail: recipientEmail.trim() || null,
       recipient,
       body,
       closing,
@@ -458,10 +607,19 @@ export function LetterComposerPreview({
       theme,
       interactiveElements,
       mediaItems: sanitizedMedia,
+      allowMediaDownloads,
       trackInteractions,
       notifyOnOpen,
-      scheduledAt: scheduledAt || null,
-      expiresAt: expiresAt || null,
+      notifyRecipientOnDelivery,
+      notifySenderOnDelivery,
+      notifyOnDeliveryFailure,
+      senderTimezone,
+      scheduledAt: scheduledAt
+        ? localDateTimeInputToUtcIso(scheduledAt, senderTimezone)
+        : null,
+      expiresAt: expiresAt
+        ? localDateTimeInputToUtcIso(expiresAt, senderTimezone)
+        : null,
       hasPassword: hasExistingPassword,
     };
 
@@ -474,7 +632,12 @@ export function LetterComposerPreview({
       // Ignore storage write errors
     }
 
-    if (sentShareUrl) {
+    if (
+      sentShareUrl ||
+      deliveryStatus === "scheduled" ||
+      deliveryStatus === "processing" ||
+      deliveryStatus === "delivered"
+    ) {
       return;
     }
 
@@ -494,6 +657,7 @@ export function LetterComposerPreview({
             creationMode,
             presetSlug: selectedPresetSlug,
             recipientName,
+            recipientEmail: recipientEmail.trim() || null,
             recipient,
             body,
             closing,
@@ -502,11 +666,20 @@ export function LetterComposerPreview({
             theme,
             interactiveElements,
             mediaItems: sanitizedMedia,
+            allowMediaDownloads,
             musicUrl: selectedMusic?.originalUrl ?? null,
             trackInteractions,
             notifyOnOpen,
-            scheduledAt: scheduledAt || null,
-            expiresAt: expiresAt || null,
+            notifyRecipientOnDelivery,
+            notifySenderOnDelivery,
+            notifyOnDeliveryFailure,
+            senderTimezone,
+            scheduledAt: scheduledAt
+              ? localDateTimeInputToUtcIso(scheduledAt, senderTimezone)
+              : null,
+            expiresAt: expiresAt
+              ? localDateTimeInputToUtcIso(expiresAt, senderTimezone)
+              : null,
           }),
         });
 
@@ -535,11 +708,13 @@ export function LetterComposerPreview({
       window.clearTimeout(timer);
     };
   }, [
+    allowMediaDownloads,
     body,
     clientDraftKey,
     closing,
     creationMode,
     currentStep,
+    deliveryStatus,
     expiresAt,
     hasExistingPassword,
     hydrated,
@@ -548,14 +723,19 @@ export function LetterComposerPreview({
     letterId,
     maxCompletedStep,
     mediaItems,
+    notifyOnDeliveryFailure,
     notifyOnOpen,
+    notifyRecipientOnDelivery,
+    notifySenderOnDelivery,
     recipient,
+    recipientEmail,
     recipientName,
     scheduledAt,
     selectedMusic,
     selectedOccasionSlug,
     selectedPresetSlug,
     sender,
+    senderTimezone,
     sentShareUrl,
     theme,
     trackInteractions,
@@ -719,9 +899,11 @@ export function LetterComposerPreview({
       clientDraftKey,
       wizardStep: currentStep,
       maxCompletedStep,
+      deliveryStatus,
       occasionSlug: selectedOccasionSlug,
       paperTone: theme.paperTone,
       recipientName,
+      recipientEmail: recipientEmail.trim() || null,
       recipient,
       body,
       closing,
@@ -734,10 +916,19 @@ export function LetterComposerPreview({
       theme,
       interactiveElements,
       mediaItems: sanitizedMedia,
+      allowMediaDownloads,
       trackInteractions,
       notifyOnOpen,
-      scheduledAt: scheduledAt || null,
-      expiresAt: expiresAt || null,
+      notifyRecipientOnDelivery,
+      notifySenderOnDelivery,
+      notifyOnDeliveryFailure,
+      senderTimezone,
+      scheduledAt: scheduledAt
+        ? localDateTimeInputToUtcIso(scheduledAt, senderTimezone)
+        : null,
+      expiresAt: expiresAt
+        ? localDateTimeInputToUtcIso(expiresAt, senderTimezone)
+        : null,
       hasPassword: hasExistingPassword,
     };
 
@@ -750,7 +941,12 @@ export function LetterComposerPreview({
       // Ignore storage write errors
     }
 
-    if (sentShareUrl) {
+    if (
+      sentShareUrl ||
+      deliveryStatus === "scheduled" ||
+      deliveryStatus === "processing" ||
+      deliveryStatus === "delivered"
+    ) {
       return;
     }
 
@@ -768,6 +964,7 @@ export function LetterComposerPreview({
           creationMode,
           presetSlug: selectedPresetSlug,
           recipientName,
+          recipientEmail: recipientEmail.trim() || null,
           recipient,
           body,
           closing,
@@ -776,11 +973,20 @@ export function LetterComposerPreview({
           theme,
           interactiveElements,
           mediaItems: sanitizedMedia,
+          allowMediaDownloads,
           musicUrl: selectedMusic?.originalUrl ?? null,
           trackInteractions,
           notifyOnOpen,
-          scheduledAt: scheduledAt || null,
-          expiresAt: expiresAt || null,
+          notifyRecipientOnDelivery,
+          notifySenderOnDelivery,
+          notifyOnDeliveryFailure,
+          senderTimezone,
+          scheduledAt: scheduledAt
+            ? localDateTimeInputToUtcIso(scheduledAt, senderTimezone)
+            : null,
+          expiresAt: expiresAt
+            ? localDateTimeInputToUtcIso(expiresAt, senderTimezone)
+            : null,
         }),
       });
 
@@ -799,11 +1005,13 @@ export function LetterComposerPreview({
       setSyncState("local");
     }
   }, [
+    allowMediaDownloads,
     body,
     clientDraftKey,
     closing,
     creationMode,
     currentStep,
+    deliveryStatus,
     expiresAt,
     hasExistingPassword,
     interactiveElements,
@@ -811,14 +1019,19 @@ export function LetterComposerPreview({
     letterId,
     maxCompletedStep,
     mediaItems,
+    notifyOnDeliveryFailure,
     notifyOnOpen,
+    notifyRecipientOnDelivery,
+    notifySenderOnDelivery,
     recipient,
+    recipientEmail,
     recipientName,
     scheduledAt,
     selectedMusic,
     selectedOccasionSlug,
     selectedPresetSlug,
     sender,
+    senderTimezone,
     sentShareUrl,
     theme,
     trackInteractions,
@@ -935,9 +1148,17 @@ export function LetterComposerPreview({
       freshPreset.interactiveElements.map((item) => ({ ...item }))
     );
     setMediaItems([]);
+    setAllowMediaDownloads(true);
     setSelectedMusic(null);
     setTrackInteractions(false);
     setNotifyOnOpen(true);
+    setRecipientEmail("");
+    setNotifyRecipientOnDelivery(true);
+    setNotifySenderOnDelivery(true);
+    setNotifyOnDeliveryFailure(true);
+    setSenderTimezone(getLocalTimeZone());
+    setDeliveryStatus("draft");
+    setJustCompletedAction(null);
     setScheduledAt("");
     setExpiresAt("");
     setLetterPassword("");
@@ -965,37 +1186,6 @@ export function LetterComposerPreview({
     }
     setInteractiveElements([]);
     setMediaItems([]);
-  };
-
-  const handleApplyPersonalTemplate = (template: PersonalTemplateRecord) => {
-    setCreationMode(template.creationMode);
-    setSelectedPresetSlug(template.presetSlug);
-    setOccasionName(template.occasion);
-    const matchedOcc = OCCASION_CATEGORIES.find(
-      (c) => c.name === template.occasion
-    );
-    if (matchedOcc) {
-      setSelectedOccasionSlug(matchedOcc.slug);
-    }
-    setTheme({ ...template.theme });
-    setRecipient(template.recipient);
-    setSalutationTouched(true);
-    setBody(template.body);
-    setClosing(template.closing);
-    setSender(template.sender);
-    setInteractiveElements(
-      sanitizeInteractiveElements(template.interactiveElements)
-    );
-    setMediaItems(
-      sanitizeMediaItems(template.mediaItems, { allowBlob: false })
-    );
-    if (template.musicUrl) {
-      const parsed = parseMusicLink(template.musicUrl);
-      setSelectedMusic(parsed.valid ? parsed.link : null);
-    } else {
-      setSelectedMusic(null);
-    }
-    setTrackInteractions(template.trackInteractions);
   };
 
   const recordPreviewEvent = useCallback(
@@ -1031,6 +1221,13 @@ export function LetterComposerPreview({
     setRequiresAuth(false);
 
     try {
+      const utcScheduledAt = scheduledAt
+        ? localDateTimeInputToUtcIso(scheduledAt, senderTimezone)
+        : null;
+      const utcExpiresAt = expiresAt
+        ? localDateTimeInputToUtcIso(expiresAt, senderTimezone)
+        : null;
+
       const res = await fetch("/api/letters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1043,6 +1240,7 @@ export function LetterComposerPreview({
           creationMode,
           presetSlug: selectedPresetSlug,
           recipientName,
+          recipientEmail: recipientEmail.trim() || null,
           recipient,
           body,
           closing,
@@ -1053,11 +1251,16 @@ export function LetterComposerPreview({
           mediaItems: mediaItems.filter(
             (item) => !item.url.startsWith("blob:")
           ),
+          allowMediaDownloads,
           musicUrl: selectedMusic?.originalUrl ?? null,
           trackInteractions,
           notifyOnOpen,
-          scheduledAt: scheduledAt || null,
-          expiresAt: expiresAt || null,
+          notifyRecipientOnDelivery,
+          notifySenderOnDelivery,
+          notifyOnDeliveryFailure,
+          senderTimezone,
+          scheduledAt: utcScheduledAt,
+          expiresAt: utcExpiresAt,
           letterPassword: letterPassword.trim() || undefined,
           clearPassword,
         }),
@@ -1066,7 +1269,9 @@ export function LetterComposerPreview({
       const data = (await res.json()) as {
         error?: string;
         letter?: LetterDraftPayload;
-        shareUrl?: string;
+        shareUrl?: string | null;
+        scheduledDelivery?: boolean;
+        deliveryStatus?: LetterDeliveryStatus;
       };
 
       if (res.status === 401) {
@@ -1083,8 +1288,20 @@ export function LetterComposerPreview({
       if (data.letter?.id) {
         setLetterId(data.letter.id);
       }
-      if (data.shareUrl) {
+
+      const nextStatus: LetterDeliveryStatus =
+        data.deliveryStatus ??
+        data.letter?.deliveryStatus ??
+        (data.scheduledDelivery ? "scheduled" : "delivered");
+      setDeliveryStatus(nextStatus);
+
+      if (data.scheduledDelivery || nextStatus === "scheduled") {
+        setSentShareUrl(null);
+        setJustCompletedAction("scheduled");
+        setSyncState("saved");
+      } else if (data.shareUrl) {
         setSentShareUrl(data.shareUrl);
+        setJustCompletedAction("sent");
         setSyncState("saved");
       }
     } catch {
@@ -1148,32 +1365,22 @@ export function LetterComposerPreview({
     { year: "numeric", month: "short", day: "numeric" }
   );
 
-  const renderLivePaperPreview = () => (
-    <aside
-      aria-label={copy.livePaperHeading}
-      className="rounded-3xl border border-[#c8a26b]/35 bg-[#f6efe6]/85 p-4 sm:p-5 letter-card-shadow space-y-3.5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#856f76]">
-        <span>{copy.livePaperHeading}</span>
-        <span className="text-[11px] font-medium normal-case tracking-normal text-[#5e4b51]">
-          {activeOccasionDisplayName}
-        </span>
-      </div>
-
+  const renderStationeryStageCard = () => (
+    <div className="space-y-3.5">
       {/* Live Preview View Switcher: Letter vs Envelope Back vs Envelope Front */}
       <div
         role="tablist"
         aria-label={
           locale === "fil" ? "Tingnan ang sobre o liham" : "Stationery preview view"
         }
-        className="grid grid-cols-3 gap-1 rounded-xl border border-[#c8a26b]/25 bg-[#fcf8f3] p-1"
+        className="grid grid-cols-3 gap-1 rounded-xl border border-[#c8a26b]/25 bg-[#fffcf8] p-1"
       >
         <button
           type="button"
           role="tab"
           aria-selected={livePreviewTab === "letter"}
           onClick={() => setLivePreviewTab("letter")}
-          className={`min-h-[34px] whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+          className={`min-h-[40px] whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
             livePreviewTab === "letter"
               ? "bg-[#9b3b54] text-[#fcf8f3]"
               : "text-[#5e4b51] hover:text-[#2d1f24]"
@@ -1186,7 +1393,7 @@ export function LetterComposerPreview({
           role="tab"
           aria-selected={livePreviewTab === "envelope-back"}
           onClick={() => setLivePreviewTab("envelope-back")}
-          className={`min-h-[34px] whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+          className={`min-h-[40px] whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
             livePreviewTab === "envelope-back"
               ? "bg-[#9b3b54] text-[#fcf8f3]"
               : "text-[#5e4b51] hover:text-[#2d1f24]"
@@ -1199,7 +1406,7 @@ export function LetterComposerPreview({
           role="tab"
           aria-selected={livePreviewTab === "envelope-front"}
           onClick={() => setLivePreviewTab("envelope-front")}
-          className={`min-h-[34px] whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+          className={`min-h-[40px] whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
             livePreviewTab === "envelope-front"
               ? "bg-[#9b3b54] text-[#fcf8f3]"
               : "text-[#5e4b51] hover:text-[#2d1f24]"
@@ -1248,6 +1455,22 @@ export function LetterComposerPreview({
           />
         </div>
       )}
+    </div>
+  );
+
+  const renderLivePaperPreview = () => (
+    <aside
+      aria-label={copy.livePaperHeading}
+      className="rounded-3xl border border-[#c8a26b]/35 bg-[#f6efe6]/85 p-4 sm:p-5 space-y-3.5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#856f76]">
+        <span>{copy.livePaperHeading}</span>
+        <span className="text-[11px] font-medium normal-case tracking-normal text-[#5e4b51]">
+          {activeOccasionDisplayName}
+        </span>
+      </div>
+
+      {renderStationeryStageCard()}
     </aside>
   );
 
@@ -1304,6 +1527,7 @@ export function LetterComposerPreview({
               body: body || "",
               photos: [],
               mediaItems: safePreviewMedia,
+              allowMediaDownloads,
               music: selectedMusic,
               theme,
               interactiveElements,
@@ -1336,11 +1560,14 @@ export function LetterComposerPreview({
       <>
         <WritingRoomExperience
           syncState={syncState}
+          letterId={letterId}
+          clientDraftKey={clientDraftKey}
           occasionSlug={selectedOccasionSlug}
           occasionName={occasionName}
           creationMode={creationMode}
           presetSlug={selectedPresetSlug}
           recipientName={recipientName}
+          recipientEmail={recipientEmail}
           recipient={recipient}
           body={body}
           closing={closing}
@@ -1349,10 +1576,17 @@ export function LetterComposerPreview({
           theme={theme}
           interactiveElements={interactiveElements}
           mediaItems={mediaItems}
+          allowMediaDownloads={allowMediaDownloads}
           selectedMusic={selectedMusic}
           trackInteractions={trackInteractions}
           previewEvents={previewEvents}
           notifyOnOpen={notifyOnOpen}
+          notifyRecipientOnDelivery={notifyRecipientOnDelivery}
+          notifySenderOnDelivery={notifySenderOnDelivery}
+          notifyOnDeliveryFailure={notifyOnDeliveryFailure}
+          senderTimezone={senderTimezone}
+          deliveryStatus={deliveryStatus}
+          justCompletedAction={justCompletedAction}
           scheduledAt={scheduledAt}
           expiresAt={expiresAt}
           letterPassword={letterPassword}
@@ -1372,6 +1606,7 @@ export function LetterComposerPreview({
           onOpenPreview={() => setFullScreenOpen(true)}
           onSelectOccasion={handleSelectOccasion}
           onChangeRecipientName={handleRecipientNameChange}
+          onChangeRecipientEmail={setRecipientEmail}
           onChangeRecipient={(next) => {
             pushHistoryCheckpoint("salutation");
             setRecipient(next);
@@ -1421,6 +1656,10 @@ export function LetterComposerPreview({
           onClearPreviewEvents={() => setPreviewEvents([])}
           onRecordPreviewEvent={recordPreviewEvent}
           onToggleNotifyOnOpen={setNotifyOnOpen}
+          onToggleNotifyRecipientOnDelivery={setNotifyRecipientOnDelivery}
+          onToggleNotifySenderOnDelivery={setNotifySenderOnDelivery}
+          onToggleNotifyOnDeliveryFailure={setNotifyOnDeliveryFailure}
+          onToggleAllowMediaDownloads={setAllowMediaDownloads}
           onChangeScheduledAt={setScheduledAt}
           onChangeExpiresAt={setExpiresAt}
           onChangeLetterPassword={setLetterPassword}
@@ -1437,7 +1676,7 @@ export function LetterComposerPreview({
   }
 
   const wizardContent = (
-    <div ref={wizardTopRef} className="space-y-6 pb-24">
+    <div ref={wizardTopRef} className="space-y-6 pb-28 lg:pb-14">
       {/* Progress & Stage Stepper */}
       <WizardProgress
         currentStep={currentStep}
@@ -1460,7 +1699,7 @@ export function LetterComposerPreview({
       />
 
       {loadingCloudDraft && (
-        <div className="rounded-2xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-5 text-sm text-[#5e4b51]">
+        <div className="rounded-2xl border border-[#c8a26b]/30 bg-[#fffcf8] p-5 text-sm text-[#5e4b51]">
           {copy.restoringDraft}
         </div>
       )}
@@ -1473,6 +1712,27 @@ export function LetterComposerPreview({
           {draftLoadError}
         </div>
       )}
+
+      {!dismissedQueryNotice &&
+        (isInvalidPresetParam || isInvalidOccasionParam) && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-3 text-xs text-[#5e4b51]"
+          >
+            <span>
+              {isInvalidPresetParam
+                ? `${copy.invalidPresetNotice} (${trimmedPresetSlug})`
+                : `${copy.invalidOccasionNotice} (${trimmedOccasionSlug})`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setDismissedQueryNotice(true)}
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
+            >
+              {copy.dismissNoticeBtn}
+            </button>
+          </div>
+        )}
 
       {stepError && (
         <div
@@ -1492,7 +1752,7 @@ export function LetterComposerPreview({
         {currentStep === 1 && (
           <section
             aria-label={copy.stage1Label}
-            className="rounded-3xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-5 sm:p-7 letter-card-shadow"
+            className="rounded-3xl border border-[#c8a26b]/30 bg-[#fffcf8] p-5 sm:p-7"
           >
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#c8a26b]/20 pb-4">
               <div>
@@ -1518,9 +1778,9 @@ export function LetterComposerPreview({
                     type="button"
                     onClick={() => handleSelectOccasion(item.slug)}
                     aria-pressed={isSelected}
-                    className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
+                    className={`flex min-h-[44px] flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
                       isSelected
-                        ? "border-[#9b3b54] bg-[#fdf3f4] ring-2 ring-[#9b3b54]/20"
+                        ? "border-[#9b3b54] bg-[#fdf3f4] ring-1 ring-[#9b3b54]/25"
                         : "border-[#c8a26b]/30 bg-white/80 hover:border-[#9b3b54]/45"
                     }`}
                   >
@@ -1540,7 +1800,7 @@ export function LetterComposerPreview({
                           />
                         </span>
                         {isSelected && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#9b3b54] px-2 py-0.5 text-[10px] font-semibold text-[#fcf8f3]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#9b3b54] px-2 py-0.5 text-[10px] font-semibold text-[#fcf8f3]">
                             <Check className="h-3 w-3" aria-hidden="true" />
                             <span>{copy.selectedBadge}</span>
                           </span>
@@ -1564,7 +1824,7 @@ export function LetterComposerPreview({
         {currentStep === 2 && (
           <section
             aria-label={copy.stage2Label}
-            className="mx-auto max-w-3xl rounded-3xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-5 sm:p-7 letter-card-shadow space-y-5"
+            className="mx-auto max-w-3xl rounded-3xl border border-[#c8a26b]/30 bg-[#fffcf8] p-5 sm:p-7 space-y-5"
           >
             <div className="border-b border-[#c8a26b]/20 pb-4">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#9b3b54]">
@@ -1603,7 +1863,7 @@ export function LetterComposerPreview({
                   }}
                   maxLength={80}
                   placeholder={copy.recipientNamePlaceholder}
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
                 />
               </div>
 
@@ -1625,7 +1885,7 @@ export function LetterComposerPreview({
                   }}
                   maxLength={80}
                   placeholder={copy.salutationPlaceholder}
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
                 />
               </div>
             </div>
@@ -1645,7 +1905,7 @@ export function LetterComposerPreview({
                   onChange={(e) => setClosing(e.target.value)}
                   maxLength={60}
                   placeholder={copy.closingPlaceholder}
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
                 />
               </div>
 
@@ -1667,13 +1927,13 @@ export function LetterComposerPreview({
                   }}
                   maxLength={60}
                   placeholder={copy.signaturePlaceholder}
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25 disabled:bg-[#f6efe6] disabled:text-[#856f76]"
+                  className="mt-2 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25 disabled:bg-[#f6efe6] disabled:text-[#856f76]"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/25 bg-[#f6efe6]/55 p-4">
-              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 text-sm font-medium text-[#2d1f24]">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium text-[#2d1f24]">
                 <input
                   type="checkbox"
                   checked={isAnonymous}
@@ -1681,7 +1941,7 @@ export function LetterComposerPreview({
                     setIsAnonymous(e.target.checked);
                     setStepError(null);
                   }}
-                  className="h-4 w-4 accent-[#9b3b54]"
+                  className="h-5 w-5 accent-[#9b3b54]"
                 />
                 <span>{copy.anonymousLabel}</span>
               </label>
@@ -1710,7 +1970,7 @@ export function LetterComposerPreview({
                 <button
                   type="button"
                   onClick={handleRestorePreviousWriting}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#9b3b54]/40 bg-white px-3.5 py-1 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#9b3b54]/40 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{copy.restorePrevBtn}</span>
@@ -1730,7 +1990,7 @@ export function LetterComposerPreview({
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <section
               aria-label={copy.stage4Label}
-              className="lg:col-span-7 rounded-3xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-5 sm:p-7 letter-card-shadow space-y-5"
+              className="lg:col-span-7 rounded-3xl border border-[#c8a26b]/30 bg-[#fffcf8] p-5 sm:p-7 space-y-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c8a26b]/20 pb-4">
                 <div>
@@ -1742,7 +2002,7 @@ export function LetterComposerPreview({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-[#c8a26b]/35 bg-[#f6efe6] px-3 py-1 text-xs font-medium text-[#5e4b51]">
+                  <span className="text-xs font-medium text-[#5e4b51] tabular-nums">
                     {copy.wordAndCharCount(wordCount, charCount)}
                   </span>
                   {charCount > 0 && (
@@ -1752,12 +2012,20 @@ export function LetterComposerPreview({
                         setBody("");
                         setStepError(null);
                       }}
-                      className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#c8a26b]/35 bg-white px-2.5 py-1 text-xs font-medium text-[#7c2b41] hover:bg-[#fdf3f4]"
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#c8a26b]/35 bg-white px-3 py-1 text-xs font-medium text-[#7c2b41] hover:bg-[#fdf3f4]"
                     >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{copy.clearBodyBtn}</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setMobilePreviewOpen(true)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#9b3b54]/35 bg-[#fdf3f4] px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/60 lg:hidden"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{copy.mobilePreviewOpenBtn}</span>
+                  </button>
                 </div>
               </div>
 
@@ -1778,7 +2046,7 @@ export function LetterComposerPreview({
                       setSalutationTouched(true);
                     }}
                     maxLength={80}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-sm text-[#2d1f24]"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-base sm:text-sm text-[#2d1f24]"
                   />
                 </div>
 
@@ -1795,7 +2063,7 @@ export function LetterComposerPreview({
                     value={closing}
                     onChange={(e) => setClosing(e.target.value)}
                     maxLength={60}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-sm text-[#2d1f24]"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-base sm:text-sm text-[#2d1f24]"
                   />
                 </div>
               </div>
@@ -1817,7 +2085,7 @@ export function LetterComposerPreview({
                   }}
                   maxLength={8000}
                   placeholder={copy.letterPlaceholder}
-                  className="mt-2 w-full rounded-2xl border border-[#c8a26b]/40 bg-white p-4 font-display text-lg leading-relaxed text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                  className="mt-2 w-full rounded-2xl border border-[#c8a26b]/40 bg-white p-4 font-display text-base sm:text-lg leading-relaxed text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
                 />
               </div>
 
@@ -1839,7 +2107,7 @@ export function LetterComposerPreview({
                             : prompt.text
                         )
                       }
-                      className="min-h-[38px] rounded-full border border-[#c8a26b]/40 bg-[#fcf8f3] px-3.5 py-1.5 text-xs font-medium text-[#5e4b51] transition-colors hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
+                      className="min-h-[44px] rounded-xl border border-[#c8a26b]/40 bg-[#fffcf8] px-3.5 py-2 text-xs font-medium text-[#5e4b51] transition-colors hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
                     >
                       + {prompt.label}
                     </button>
@@ -1848,7 +2116,7 @@ export function LetterComposerPreview({
               </div>
             </section>
 
-            <div className="lg:col-span-5 lg:sticky lg:top-6">
+            <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-6">
               {renderLivePaperPreview()}
             </div>
           </div>
@@ -1857,22 +2125,32 @@ export function LetterComposerPreview({
         {/* STAGE 5: PERSONALIZATION & MEDIA (OPTIONAL) */}
         {currentStep === 5 && (
           <section aria-label={copy.stage5Label} className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/30 bg-[#fcf8f3] px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/30 bg-[#fffcf8] px-5 py-3.5">
               <p className="text-xs leading-relaxed text-[#5e4b51]">
                 {copy.stage5Bar}
               </p>
-              <button
-                type="button"
-                onClick={() => goToStep(6)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/50"
-              >
-                <Forward className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copy.skipToMoments}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobilePreviewOpen(true)}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#9b3b54]/35 bg-[#fdf3f4] px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/60 lg:hidden"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copy.mobilePreviewOpenBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToStep(6)}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/50"
+                >
+                  <Forward className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copy.skipToMoments}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="space-y-5">
+            <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+              <div className="space-y-5 lg:col-span-7">
                 <ThemeCustomizer
                   theme={theme}
                   onChange={setTheme}
@@ -1888,13 +2166,14 @@ export function LetterComposerPreview({
                     }
                   }}
                 />
-                {renderLivePaperPreview()}
-              </div>
 
-              <div className="space-y-5">
                 <MediaAttachmentsEditor
                   items={mediaItems}
                   onChange={setMediaItems}
+                  letterId={letterId}
+                  clientDraftKey={clientDraftKey}
+                  allowMediaDownloads={allowMediaDownloads}
+                  onToggleAllowMediaDownloads={setAllowMediaDownloads}
                 />
 
                 <div className="space-y-2">
@@ -1911,6 +2190,10 @@ export function LetterComposerPreview({
                   </div>
                 </div>
               </div>
+
+              <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-6">
+                {renderLivePaperPreview()}
+              </div>
             </div>
           </section>
         )}
@@ -1918,14 +2201,14 @@ export function LetterComposerPreview({
         {/* STAGE 6: INTERACTIVE MOMENTS (OPTIONAL) */}
         {currentStep === 6 && (
           <section aria-label={copy.stage6Label} className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/30 bg-[#fcf8f3] px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c8a26b]/30 bg-[#fffcf8] px-5 py-3.5">
               <p className="text-xs leading-relaxed text-[#5e4b51]">
                 {copy.stage6Bar}
               </p>
               <button
                 type="button"
                 onClick={() => goToStep(7)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/50"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/50"
               >
                 <Forward className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copy.skipToSend}</span>
@@ -1955,6 +2238,8 @@ export function LetterComposerPreview({
             occasionSlug={selectedOccasionSlug}
             occasionName={activeOccasionDisplayName}
             recipientName={recipientName}
+            recipientEmail={recipientEmail}
+            onChangeRecipientEmail={setRecipientEmail}
             recipient={recipient}
             body={body}
             closing={closing}
@@ -1971,6 +2256,17 @@ export function LetterComposerPreview({
             onRecordPreviewEvent={recordPreviewEvent}
             notifyOnOpen={notifyOnOpen}
             onToggleNotifyOnOpen={setNotifyOnOpen}
+            notifyRecipientOnDelivery={notifyRecipientOnDelivery}
+            onToggleNotifyRecipientOnDelivery={setNotifyRecipientOnDelivery}
+            notifySenderOnDelivery={notifySenderOnDelivery}
+            onToggleNotifySenderOnDelivery={setNotifySenderOnDelivery}
+            notifyOnDeliveryFailure={notifyOnDeliveryFailure}
+            onToggleNotifyOnDeliveryFailure={setNotifyOnDeliveryFailure}
+            senderTimezone={senderTimezone}
+            deliveryStatus={deliveryStatus}
+            justCompletedAction={justCompletedAction}
+            allowMediaDownloads={allowMediaDownloads}
+            onToggleAllowMediaDownloads={setAllowMediaDownloads}
             scheduledAt={scheduledAt}
             onChangeScheduledAt={setScheduledAt}
             expiresAt={expiresAt}
@@ -1993,59 +2289,111 @@ export function LetterComposerPreview({
         )}
       </div>
 
-      {/* Bottom Wizard Navigation Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#c8a26b]/30 bg-[#fcf8f3] px-5 py-4 letter-card-shadow">
-        <div>
-          {currentStep > 1 ? (
-            <button
-              type="button"
-              onClick={handleBack}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#c8a26b]/45 bg-white px-5 py-2.5 text-sm font-semibold text-[#2d1f24] transition-colors hover:border-[#9b3b54]/45 hover:bg-[#f7dfe3]/35"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>{copy.backBtn}</span>
-            </button>
-          ) : (
-            <span className="text-xs text-[#856f76]">
-              {copy.stage1FooterNote}
-            </span>
-          )}
-        </div>
+      {/* Bottom Wizard Navigation Bar (Fixed Thumb-Zone on Mobile, Inline Card on Desktop) */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#c8a26b]/35 bg-[#fffcf8]/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3 lg:rounded-3xl lg:border lg:bg-[#fffcf8] lg:px-5 lg:py-4 lg:backdrop-blur-none">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 lg:mx-0">
+          <div>
+            {currentStep > 1 ? (
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-white px-4 py-2 text-sm font-semibold text-[#2d1f24] transition-colors hover:border-[#9b3b54]/45 hover:bg-[#f7dfe3]/35"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.backBtn}</span>
+              </button>
+            ) : (
+              <span className="hidden text-xs text-[#856f76] sm:inline">
+                {copy.stage1FooterNote}
+              </span>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {currentStep >= 4 && currentStep < 7 && (
-            <button
-              type="button"
-              onClick={() => setFullScreenOpen(true)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-white px-4 py-2.5 text-sm font-semibold text-[#7c2b41] transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4]"
-            >
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              <span>{copy.previewBtn}</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {currentStep >= 4 && currentStep < 7 && (
+              <button
+                type="button"
+                onClick={() => setFullScreenOpen(true)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-white px-3.5 py-2 text-sm font-semibold text-[#7c2b41] transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4]"
+              >
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.previewBtn}</span>
+              </button>
+            )}
 
-          {activeStage.optional && currentStep < 7 && (
-            <button
-              type="button"
-              onClick={() => goToStep(currentStep + 1)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-[#fdf6ef] px-4 py-2.5 text-sm font-semibold text-[#7c2b41] transition-colors hover:bg-[#f7dfe3]/50"
-            >
-              <span>{copy.skipBtn}</span>
-            </button>
-          )}
+            {activeStage.optional && currentStep < 7 && (
+              <button
+                type="button"
+                onClick={() => goToStep(currentStep + 1)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-[#fdf6ef] px-3.5 py-2 text-sm font-semibold text-[#7c2b41] transition-colors hover:bg-[#f7dfe3]/50"
+              >
+                <span>{copy.skipBtn}</span>
+              </button>
+            )}
 
-          {currentStep < 7 && (
-            <button
-              type="button"
-              onClick={handleContinue}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#9b3b54] px-6 py-2.5 text-sm font-semibold text-[#fcf8f3] transition-colors hover:bg-[#7c2b41]"
-            >
-              <span>{copy.continueBtn}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+            {currentStep < 7 && (
+              <button
+                type="button"
+                onClick={handleContinue}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#9b3b54] px-5 py-2 text-sm font-semibold text-[#fcf8f3] transition-colors hover:bg-[#7c2b41]"
+              >
+                <span>{copy.continueBtn}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Mobile Live Stationery Preview Bottom Sheet */}
+      {mobilePreviewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={copy.mobilePreviewTitle}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2d1f24]/50 backdrop-blur-xs lg:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setMobilePreviewOpen(false);
+            }
+          }}
+        >
+          <div className="max-h-[85vh] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-[#c8a26b]/40 bg-[#fffcf8] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
+            <div
+              className="mx-auto h-1.5 w-10 rounded-full bg-[#c8a26b]/45"
+              aria-hidden="true"
+            />
+            <div className="flex items-center justify-between gap-3 border-b border-[#c8a26b]/20 pb-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9b3b54]">
+                  {copy.livePaperHeading}
+                </p>
+                <h3 className="font-display text-xl font-semibold text-[#2d1f24]">
+                  {copy.mobilePreviewTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobilePreviewOpen(false)}
+                aria-label={copy.closeMobilePreviewAria}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#c8a26b]/35 bg-white text-[#5e4b51] hover:bg-[#fdf3f4]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {renderStationeryStageCard()}
+
+            <button
+              type="button"
+              onClick={() => setMobilePreviewOpen(false)}
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#c8a26b]/40 bg-[#fdf6ef] px-4 py-2 text-xs font-semibold text-[#7c2b41] hover:bg-[#f7dfe3]/50"
+            >
+              {copy.dismissNoticeBtn}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Optional Non-Obstructive Floating Help */}
       <WizardFloatingHelp

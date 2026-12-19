@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { verifySameOriginRequest } from "@/lib/security/csrf";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -53,26 +54,43 @@ export function isValidTokenFormat(token: string | null | undefined): token is s
 }
 
 export function isSameOriginRequest(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
+  return verifySameOriginRequest(request).valid;
+}
 
-  try {
-    const originHost = new URL(origin).host;
-    const forwardedHost = request.headers.get("x-forwarded-host");
-    const host = forwardedHost || request.headers.get("host");
-    if (host && originHost === host) {
-      return true;
-    }
+const SUPPORTER_AVATAR_PATH_REGEX =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|profile-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
 
-    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    if (configuredSiteUrl) {
-      return originHost === new URL(configuredSiteUrl).host;
-    }
-
-    return false;
-  } catch {
+export function isOwnedSupporterAvatarPath(params: {
+  path: string | null | undefined;
+  profileId: string;
+  userId?: string | null;
+}): boolean {
+  const raw = typeof params.path === "string" ? params.path.trim() : "";
+  if (!raw || raw.includes("..") || raw.includes("\\") || raw.startsWith("/")) {
     return false;
   }
+
+  if (!SUPPORTER_AVATAR_PATH_REGEX.test(raw)) {
+    return false;
+  }
+
+  const normalizedPath = raw.toLowerCase();
+  const profileId = params.profileId.trim().toLowerCase();
+  const userId = params.userId?.trim().toLowerCase() ?? null;
+
+  const profilePrefix = `profile-${profileId}/${profileId}-`;
+  if (normalizedPath.startsWith(profilePrefix)) {
+    return true;
+  }
+
+  if (userId) {
+    const userPrefix = `${userId}/${profileId}-`;
+    if (normalizedPath.startsWith(userPrefix)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export async function extractManageToken(
@@ -228,40 +246,6 @@ export async function getPublicAppreciationPortraits(): Promise<
         .filter(
           (entry): entry is AppreciationPublicPortrait => entry !== null
         );
-    }
-
-    // Fallback to legacy public garden_entries if the newest migration is not applied yet
-    const legacy = await supabase
-      .from("garden_entries")
-      .select("id, display_name, verified_at")
-      .order("verified_at", { ascending: false })
-      .limit(60);
-
-    if (!legacy.error && Array.isArray(legacy.data)) {
-      return legacy.data
-        .filter(
-          (
-            row
-          ): row is { id: string; display_name: string; verified_at: string } =>
-            typeof row?.id === "string" &&
-            typeof row?.display_name === "string" &&
-            row.display_name.trim().length >= 2
-        )
-        .map((row) => ({
-          id: row.id,
-          displayName: row.display_name.trim(),
-          isAnonymous: false,
-          avatarType: "symbolic",
-          avatarPreset: null,
-          avatarSymbol: "flower",
-          monogramText: null,
-          avatarImageUrl: null,
-          frameStyle: "champagne-gold",
-          verifiedAt:
-            typeof row.verified_at === "string"
-              ? row.verified_at
-              : new Date().toISOString(),
-        }));
     }
 
     return [];

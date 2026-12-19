@@ -99,7 +99,7 @@ describe("Recipient music player & animation coordination", () => {
     vi.useRealTimers();
   });
 
-  it("renders a compact music button below the envelope on arrival, gates autoplay when untouched, and starts immediately when touch is recognized", () => {
+  it("plays YouTube as background music from intro before opening and preserves the exact iframe node into revealed card", () => {
     const parsed = parseMusicLink("https://youtu.be/dQw4w9WgXcQ");
     expect(parsed.valid).toBe(true);
     if (!parsed.valid) return;
@@ -116,79 +116,110 @@ describe("Recipient music player & animation coordination", () => {
       music: parsed.link,
     };
 
-    // Case 1: Intro hides soundtrack; envelope arrival shows compact little button below envelope; auto-reveal without touch keeps autoplay=0
     const { unmount } = render(<CinematicLetterExperience letter={letter} />);
-    expect(screen.queryByLabelText(/letter soundtrack/i)).not.toBeInTheDocument();
 
-    act(() => {
-      vi.advanceTimersByTime(1300);
-    });
-    const envelopeSection = screen.getByLabelText(/letter soundtrack/i);
-    expect(envelopeSection).toHaveAttribute(
+    // Mounted immediately during intro (before opening) with autoplay=1
+    const soundtrackSection = screen.getByLabelText(/letter soundtrack/i);
+    expect(soundtrackSection).toHaveAttribute(
       "data-music-variant",
       "envelope-button"
     );
-    expect(
-      screen.getByRole("button", { name: /play music/i })
-    ).toBeInTheDocument();
-
-    for (const ms of [1700, 1400, 1400]) {
-      act(() => {
-        vi.advanceTimersByTime(ms);
-      });
-    }
-    const noClickIframe = screen.getByTitle(
+    const introIframe = screen.getByTitle(
       /youtube video player/i
     ) as HTMLIFrameElement;
-    expect(noClickIframe.src).toContain("autoplay=0");
-    unmount();
-
-    // Case 2: Recognizing touch during envelope arrival starts playback immediately without remounting the iframe on reveal
-    window.sessionStorage.clear();
-    const { unmount: unmountTouch } = render(
-      <CinematicLetterExperience letter={letter} />
-    );
-    act(() => {
-      vi.advanceTimersByTime(1300);
-    });
-
-    const iframeBeforeTouch = screen.getByTitle(
-      /youtube video player/i
-    ) as HTMLIFrameElement;
-    expect(iframeBeforeTouch.src).toContain("autoplay=0");
-
-    const mainStage = iframeBeforeTouch.closest("main");
-    expect(mainStage).not.toBeNull();
-    fireEvent.touchStart(mainStage!);
-
-    expect(iframeBeforeTouch.src).toContain("autoplay=1");
+    expect(introIframe.src).toContain("autoplay=1");
     expect(
       screen.getByRole("button", { name: /pause music/i })
     ).toBeInTheDocument();
 
-    for (const ms of [1700, 1400, 1400]) {
+    // Advances intro -> arrival -> opening -> emergence -> revealed without remounting iframe
+    for (const ms of [1300, 1700, 1400, 1400]) {
       act(() => {
         vi.advanceTimersByTime(ms);
       });
     }
-    const iframeAfterReveal = screen.getByTitle(
+
+    const revealedIframe = screen.getByTitle(
       /youtube video player/i
     ) as HTMLIFrameElement;
-    expect(iframeAfterReveal).toBe(iframeBeforeTouch);
+    expect(revealedIframe).toBe(introIframe);
     expect(
       screen.getByLabelText(/letter soundtrack/i)
     ).toHaveAttribute("data-music-variant", "card");
-    unmountTouch();
+    unmount();
 
-    // Case 3: Explicit user interaction ("Skip opening") -> autoplay=1 after reveal
+    // Skipping opening also preserves autoplay=1
     window.sessionStorage.clear();
     render(<CinematicLetterExperience letter={letter} />);
     fireEvent.click(screen.getByRole("button", { name: /skip opening/i }));
 
-    const interactedIframe = screen.getByTitle(
+    const skippedIframe = screen.getByTitle(
       /youtube video player/i
     ) as HTMLIFrameElement;
-    expect(interactedIframe.src).toContain("autoplay=1");
+    expect(skippedIframe.src).toContain("autoplay=1");
+  });
+
+  it("shows the Spotify mini-player immediately before opening, pauses envelope auto-open until wax seal is tapped, and keeps iframe continuous on reveal", () => {
+    const parsed = parseMusicLink(
+      "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
+    );
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+
+    const letter: LetterPresentation = {
+      id: "music-letter-spotify-1",
+      occasionName: "Romantic & Love",
+      sender: "Julian",
+      recipient: "Elena,",
+      closing: "Always,",
+      sentAtLabel: "December 10, 2026",
+      paperTone: "ivory",
+      body: "With Spotify before opening.",
+      music: parsed.link,
+    };
+
+    render(<CinematicLetterExperience letter={letter} />);
+
+    // Spotify mini-player is visible immediately in intro & arrival before opening
+    const spotifyIframeBefore = screen.getByTitle(
+      /spotify track player/i
+    ) as HTMLIFrameElement;
+    expect(
+      screen.getByText(/tap play for background music before opening/i)
+    ).toBeInTheDocument();
+
+    // Intro -> arrival
+    act(() => {
+      vi.advanceTimersByTime(1300);
+    });
+    const region = screen.getByRole("region", {
+      name: /full-screen letter reading experience/i,
+    });
+    expect(region).toHaveAttribute("data-stage", "arrival");
+
+    // Envelope stays sealed on arrival so recipient can press Play on Spotify before opening
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(region).toHaveAttribute("data-stage", "arrival");
+
+    // Tapping the wax seal opens the envelope and keeps the exact same Spotify iframe mounted
+    fireEvent.click(
+      screen.getByRole("button", { name: /break wax seal and open letter/i })
+    );
+    for (const ms of [1400, 1400]) {
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    }
+    expect(region).toHaveAttribute("data-stage", "revealed");
+    const spotifyIframeAfter = screen.getByTitle(
+      /spotify track player/i
+    ) as HTMLIFrameElement;
+    expect(spotifyIframeAfter).toBe(spotifyIframeBefore);
+    expect(
+      screen.getByLabelText(/letter soundtrack/i)
+    ).toHaveAttribute("data-music-variant", "card");
   });
 
   it("toggles play and pause cleanly when tapping the little music button directly below the envelope", () => {
@@ -213,22 +244,22 @@ describe("Recipient music player & animation coordination", () => {
       vi.advanceTimersByTime(1300);
     });
 
-    const playBtn = screen.getByRole("button", { name: /play music/i });
-    fireEvent.touchStart(playBtn);
-    fireEvent.pointerDown(playBtn);
-    fireEvent.click(playBtn);
+    const pauseBtn = screen.getByRole("button", { name: /pause music/i });
+    fireEvent.touchStart(pauseBtn);
+    fireEvent.pointerDown(pauseBtn);
+    fireEvent.click(pauseBtn);
 
-    expect(
-      screen.getByRole("button", { name: /pause music/i })
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /pause music/i }));
     expect(
       screen.getByRole("button", { name: /play music/i })
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /play music/i }));
+    expect(
+      screen.getByRole("button", { name: /pause music/i })
+    ).toBeInTheDocument();
   });
 
-  it("sends YouTube play, pause, and volume postMessage commands from visible controls", () => {
+  it("sends YouTube play, pause, and volume postMessage commands from visible controls when allowAutoplayOnMount is false", () => {
     const parsed = parseMusicLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     expect(parsed.valid).toBe(true);
     if (!parsed.valid) return;
@@ -236,6 +267,7 @@ describe("Recipient music player & animation coordination", () => {
     render(<LetterMusicPlayer music={parsed.link} allowAutoplayOnMount={false} />);
 
     const iframe = screen.getByTitle(/youtube video player/i) as HTMLIFrameElement;
+    expect(iframe.src).toContain("autoplay=0");
     const postMessageSpy = vi.fn();
     Object.defineProperty(iframe, "contentWindow", {
       value: { postMessage: postMessageSpy },

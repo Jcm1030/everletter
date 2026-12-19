@@ -2,6 +2,28 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 
 const UNLOCK_COOKIE_PREFIX = "everletter_unlock_";
+const UNLOCK_COOKIE_VERSION = "v2";
+
+export const UNLOCK_COOKIE_TTL_SECONDS = 60 * 60 * 6; // 6 hours
+
+// Ephemeral per-process CSPRNG secret used ONLY in explicit local development/test
+// when no configured signing secret is provided; never a hardcoded string literal.
+const EPHEMERAL_LOCAL_DEV_SECRET = crypto.randomBytes(32).toString("hex");
+
+function isProductionOrPreviewEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production" ||
+    process.env.VERCEL_ENV === "preview"
+  );
+}
+
+export function hasConfiguredUnlockSigningSecret(): boolean {
+  return Boolean(
+    process.env.EVERLETTER_SESSION_SECRET?.trim() ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
 
 function getSigningSecret(): string | null {
   const configuredSecret =
@@ -13,8 +35,11 @@ function getSigningSecret(): string | null {
     return configuredSecret;
   }
 
-  if (process.env.NODE_ENV !== "production") {
-    return "everletter-local-dev-unlock-secret";
+  if (
+    !isProductionOrPreviewEnvironment() &&
+    (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test")
+  ) {
+    return EPHEMERAL_LOCAL_DEV_SECRET;
   }
 
   return null;
@@ -26,6 +51,51 @@ function hashTagForPasswordHash(passwordHash: string): string {
     .update(passwordHash)
     .digest("hex")
     .slice(0, 16);
+}
+
+function signUnlockPayload(
+  secret: string,
+  shareToken: string,
+  tag: string,
+  issuedAtSeconds: number,
+  expiresAtSeconds: number
+): string {
+  return crypto
+    .createHmac("sha256", secret)
+    .update(
+      `${UNLOCK_COOKIE_VERSION}:${shareToken}:${tag}:${issuedAtSeconds}:${expiresAtSeconds}`
+    )
+    .digest("hex");
+}
+
+function parseStrictNonNegativeInt(raw: string): number | null {
+  if (!/^\d{1,12}$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || String(parsed) !== raw) {
+    return null;
+  }
+  return parsed;
+}
+
+function timingSafeHexEquals(aHex: string, bHex: string): boolean {
+  if (
+    !/^[0-9a-f]+$/i.test(aHex) ||
+    !/^[0-9a-f]+$/i.test(bHex) ||
+    aHex.length !== bHex.length ||
+    aHex.length === 0
+  ) {
+    return false;
+  }
+
+  const aBuf = Buffer.from(aHex.toLowerCase(), "hex");
+  const bBuf = Buffer.from(bHex.toLowerCase(), "hex");
+  if (aBuf.length !== bBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(aBuf, bBuf);
 }
 
 export function verifyLetterPasscode(
@@ -72,23 +142,42 @@ export function getUnlockCookieName(shareToken: string): string {
   return `${UNLOCK_COOKIE_PREFIX}${tokenDigest}`;
 }
 
+export function getUnlockCookieScopedPaths(shareToken: string): string[] {
+  const cleanToken = encodeURIComponent(shareToken.trim());
+  return [
+    `/letter/${cleanToken}`,
+    "/api/letters/media",
+    "/api/letters/interactions",
+  ];
+}
+
 export function createUnlockCookieValue(
   shareToken: string,
-  passwordHash: string
+  passwordHash: string,
+  ttlSeconds = UNLOCK_COOKIE_TTL_SECONDS
 ): string | null {
   const secret = getSigningSecret();
-  if (!secret || !shareToken || !passwordHash) {
+  const cleanToken = shareToken?.trim();
+  if (!secret || !cleanToken || !passwordHash) {
     return null;
   }
 
-  const cleanToken = shareToken.trim();
+  const safeTtl = Math.min(
+    UNLOCK_COOKIE_TTL_SECONDS,
+    Math.max(1, Math.floor(ttlSeconds))
+  );
+  const issuedAtSeconds = Math.floor(Date.now() / 1000);
+  const expiresAtSeconds = issuedAtSeconds + safeTtl;
   const tag = hashTagForPasswordHash(passwordHash);
-  const signature = crypto
-    .createHmac("sha256", secret)
-    .update(`${cleanToken}:${tag}`)
-    .digest("hex");
+  const signature = signUnlockPayload(
+    secret,
+    cleanToken,
+    tag,
+    issuedAtSeconds,
+    expiresAtSeconds
+  );
 
-  return `${tag}.${signature}`;
+  return `${UNLOCK_COOKIE_VERSION}.${tag}.${issuedAtSeconds}.${expiresAtSeconds}.${signature}`;
 }
 
 export function verifyUnlockCookieValue(
@@ -96,23 +185,73 @@ export function verifyUnlockCookieValue(
   passwordHash: string,
   cookieValue: string | null | undefined
 ): boolean {
-  if (!cookieValue || typeof cookieValue !== "string") {
+  if (
+    !cookieValue ||
+    typeof cookieValue !== "string" ||
+    !shareToken ||
+    !passwordHash
+  ) {
     return false;
   }
 
-  const expected = createUnlockCookieValue(shareToken, passwordHash);
-  if (!expected) {
+  const secret = getSigningSecret();
+  if (!secret) {
     return false;
   }
 
-  const actualBuf = Buffer.from(cookieValue.trim(), "utf8");
-  const expectedBuf = Buffer.from(expected, "utf8");
-
-  if (actualBuf.length !== expectedBuf.length) {
+  const cleanToken = shareToken.trim();
+  const trimmedValue = cookieValue.trim();
+  if (!cleanToken || !trimmedValue || trimmedValue.length > 256) {
     return false;
   }
 
-  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  // Strictly require versioned v2 payload with iat + exp; legacy v1 cookies are rejected
+  const parts = trimmedValue.split(".");
+  if (parts.length !== 5) {
+    return false;
+  }
+
+  const [version, tag, rawIat, rawExp, providedSignature] = parts;
+  if (
+    version !== UNLOCK_COOKIE_VERSION ||
+    !/^[0-9a-f]{16}$/.test(tag) ||
+    !/^[0-9a-f]{64}$/.test(providedSignature)
+  ) {
+    return false;
+  }
+
+  const issuedAtSeconds = parseStrictNonNegativeInt(rawIat);
+  const expiresAtSeconds = parseStrictNonNegativeInt(rawExp);
+  if (issuedAtSeconds === null || expiresAtSeconds === null) {
+    return false;
+  }
+
+  const lifetimeSeconds = expiresAtSeconds - issuedAtSeconds;
+  if (lifetimeSeconds <= 0 || lifetimeSeconds > UNLOCK_COOKIE_TTL_SECONDS) {
+    return false;
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  // Reject future-dated issued-at timestamps and expired cookies
+  if (issuedAtSeconds > nowSeconds || nowSeconds >= expiresAtSeconds) {
+    return false;
+  }
+
+  const expectedTag = hashTagForPasswordHash(passwordHash);
+  if (!timingSafeHexEquals(tag, expectedTag)) {
+    return false;
+  }
+
+  const expectedSignature = signUnlockPayload(
+    secret,
+    cleanToken,
+    tag,
+    issuedAtSeconds,
+    expiresAtSeconds
+  );
+
+  return timingSafeHexEquals(providedSignature, expectedSignature);
 }
 
 export async function readUnlockCookie(

@@ -23,16 +23,26 @@ export type LetterMusic = ValidatedMusicLink;
 
 export type LetterRecordStatus = "draft" | "sent";
 
+export type LetterDeliveryStatus =
+  | "draft"
+  | "scheduled"
+  | "processing"
+  | "delivered"
+  | "failed"
+  | "cancelled";
+
 export interface LetterDraftPayload {
   id?: string;
   clientDraftKey?: string;
   wizardStep?: number;
   maxCompletedStep?: number;
   status?: LetterRecordStatus;
+  deliveryStatus?: LetterDeliveryStatus;
   shareToken?: string | null;
   occasionSlug: string;
   paperTone: LetterPaperTone;
   recipientName?: string;
+  recipientEmail?: string | null;
   recipient: string;
   body: string;
   closing: string;
@@ -45,10 +55,20 @@ export interface LetterDraftPayload {
   theme?: ExperienceTheme;
   interactiveElements?: InteractiveElement[];
   mediaItems?: ExperienceMediaItem[];
+  allowMediaDownloads?: boolean;
   trackInteractions?: boolean;
   notifyOnOpen?: boolean;
+  notifyRecipientOnDelivery?: boolean;
+  notifySenderOnDelivery?: boolean;
+  notifyOnDeliveryFailure?: boolean;
+  senderTimezone?: string;
   scheduledAt?: string | null;
   expiresAt?: string | null;
+  deliveredAt?: string | null;
+  failedAt?: string | null;
+  cancelledAt?: string | null;
+  openedAt?: string | null;
+  lastDeliveryError?: string | null;
   hasPassword?: boolean;
 }
 
@@ -57,17 +77,25 @@ export interface LetterSummaryRecord {
   clientDraftKey: string | null;
   shareToken: string;
   status: LetterRecordStatus;
+  deliveryStatus?: LetterDeliveryStatus;
   wizardStep: number;
   occasionSlug: string;
   occasion: string;
   recipientName: string;
+  recipientEmail?: string | null;
   recipient: string;
   sender: string;
   isAnonymous: boolean;
   hasPassword: boolean;
+  senderTimezone?: string | null;
   scheduledAt: string | null;
   expiresAt: string | null;
   sentAt: string | null;
+  deliveredAt?: string | null;
+  failedAt?: string | null;
+  cancelledAt?: string | null;
+  openedAt?: string | null;
+  lastDeliveryError?: string | null;
   updatedAt: string;
 }
 
@@ -82,10 +110,12 @@ export interface LetterPresentation {
   body: string;
   photos?: LetterPhoto[];
   mediaItems?: ExperienceMediaItem[];
+  allowMediaDownloads?: boolean;
   music?: LetterMusic | null;
   theme?: ExperienceTheme;
   interactiveElements?: InteractiveElement[];
   trackInteractions?: boolean;
+  notifyOnOpen?: boolean;
   shareToken?: string;
 }
 

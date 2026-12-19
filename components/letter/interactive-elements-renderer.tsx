@@ -209,7 +209,7 @@ function TreasureHuntCard({
               }}
               placeholder={copy.yourAnswerPlaceholder}
               aria-label={copy.answerForClueAria(unlockedCount + 1)}
-              className={`min-h-[44px] flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none focus:ring-2 ${
+              className={`min-h-[44px] flex-1 rounded-xl border px-3.5 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 ${
                 isDark
                   ? "border-[#dec49a]/35 bg-[#141726] text-[#fcf8f3] placeholder:text-[#a89eb0]"
                   : "border-[#c8a26b]/40 bg-white text-[#2d1f24] placeholder:text-[#856f76]/70"
@@ -515,7 +515,7 @@ export function InteractiveElementsRenderer({
                         maxLength={240}
                         placeholder={copy.writeReplyPlaceholder}
                         aria-label={copy.yourReplyForAria(element.title)}
-                        className={`min-h-[44px] flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none focus:ring-2 ${
+                        className={`min-h-[44px] flex-1 rounded-xl border px-3.5 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 ${
                           isDark
                             ? "border-[#dec49a]/35 bg-[#141726] text-[#fcf8f3] placeholder:text-[#a89eb0]"
                             : "border-[#c8a26b]/40 bg-white text-[#2d1f24] placeholder:text-[#856f76]/70"
@@ -623,7 +623,7 @@ export function InteractiveElementsRenderer({
                               [element.id]: 0,
                             }));
                           }}
-                          className="mt-2 inline-flex min-h-[34px] items-center rounded-full border border-[#c8a26b]/40 px-3 py-1 font-sans text-[11px] font-medium not-italic opacity-80 hover:opacity-100"
+                          className="mt-2 inline-flex min-h-[44px] items-center rounded-full border border-[#c8a26b]/40 px-4 py-1.5 font-sans text-xs font-medium not-italic opacity-80 hover:opacity-100"
                         >
                           {copy.resetFoil}
                         </button>

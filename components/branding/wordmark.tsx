@@ -10,11 +10,11 @@ export function Wordmark({ href = "/", className = "" }: WordmarkProps) {
     <Link
       href={href}
       aria-label="EVERLETTER — Home"
-      className={`group inline-flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8536b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fcf8f3] rounded-md ${className}`}
+      className={`el-focus-ring group inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md ${className}`}
     >
       <span
         aria-hidden="true"
-        className="wax-seal-gradient relative flex h-8 w-8 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105"
+        className="wax-seal-gradient relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105"
       >
         <svg
           viewBox="0 0 24 24"
@@ -25,7 +25,7 @@ export function Wordmark({ href = "/", className = "" }: WordmarkProps) {
           <path d="m5 7 7 5.2L19 7" />
         </svg>
       </span>
-      <span className="font-display text-xl font-semibold tracking-[0.18em] text-[#2d1f24] sm:text-2xl">
+      <span className="font-display whitespace-nowrap text-xl font-semibold tracking-[0.18em] text-[#2d1f24] sm:text-2xl">
         EVERLETTER
       </span>
     </Link>

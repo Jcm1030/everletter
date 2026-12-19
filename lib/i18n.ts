@@ -39,6 +39,18 @@ export interface Dictionary {
     sampleSender: string;
     editorialCaption: string;
   };
+  spotlight: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    skipLabel: string;
+    resetLabel: string;
+    keepsakePrompt: string;
+    keepsakeNote: string;
+    createSimilarCta: string;
+    stepSealed: string;
+    stepOpened: string;
+  };
   brandStory: {
     eyebrow: string;
     title: string;
@@ -57,6 +69,29 @@ export interface Dictionary {
       title: string;
       description: string;
       detail: string;
+      ctaLabel: string;
+      href: string;
+    }>;
+  };
+  experiencesShowcase: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    exploreAll: string;
+    previewLabel: string;
+    useExperienceLabel: string;
+    keepsakesLabel: (count: number) => string;
+  };
+  writingRoomShowcase: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    atmospheres: Array<{
+      id: "morning-garden" | "rainy-afternoon" | "sunset-garden" | "moonlit-garden";
+      name: string;
+      mood: string;
+      caption: string;
     }>;
   };
   personalize: {
@@ -84,6 +119,26 @@ export interface Dictionary {
       number: string;
       title: string;
       description: string;
+    }>;
+  };
+  privacyTrust: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    items: Array<{
+      id: string;
+      title: string;
+      description: string;
+    }>;
+  };
+  faq: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    items: Array<{
+      id: string;
+      question: string;
+      answer: string;
     }>;
   };
   finalCta: {
@@ -128,10 +183,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
       eyebrow: "Private Digital Letters",
       headline: "Every feeling deserves a letter.",
       subheadline:
-        "Write personal digital letters with warm paper, watercolor flowers, your favorite song, and a wax seal that opens gently—shared privately with someone who matters.",
+        "Create a beautiful digital letter filled with memories, music, surprises and everything your heart wants to say.",
       primaryCta: "Create Your Letter",
       secondaryCta: "Explore Experiences",
-      privacyNote: "Recipients never need an account to open your letter.",
+      privacyNote:
+        "Private sharing · Optional passcode · No recipient account required",
       sealPrompt: "Tap the wax seal to open",
       sealOpened: "Sealed with warmth",
       sealClose: "Fold letter back",
@@ -142,9 +198,24 @@ export const dictionaries: Record<Locale, Dictionary> = {
       sampleSender: "With love",
       editorialCaption: "Hand-sealed ivory paper & dried rose petals",
     },
+    spotlight: {
+      eyebrow: "Interactive Letter Spotlight",
+      title: "Feel how a letter unfolds before you write your own",
+      subtitle:
+        "Tap the wax seal below to unseal a sample keepsake, read the letter inside, and bloom a tucked-away rose.",
+      skipLabel: "Open right away",
+      resetLabel: "Seal envelope again",
+      keepsakePrompt: "Tap the rose to bloom a tucked-in note",
+      keepsakeNote:
+        "Thank you for every quiet moment that made an ordinary week feel unforgettable.",
+      createSimilarCta: "Create a similar experience",
+      stepSealed: "Sealed sample keepsake",
+      stepOpened: "Sample letter opened",
+    },
     brandStory: {
       eyebrow: "Our Philosophy",
-      title: "Text messages disappear in a scroll. A letter lets someone stay inside a feeling.",
+      title:
+        "Text messages disappear in a scroll. A letter lets someone stay inside a feeling.",
       paragraphs: [
         "So much of what we want to say gets rushed into a quick text between errands. Some feelings deserve a little more space and a little more heart.",
         "EVERLETTER gives you a quiet, private place to write them down—with warm paper, soft watercolor flowers, and a wax seal waiting to be opened.",
@@ -154,59 +225,119 @@ export const dictionaries: Record<Locale, Dictionary> = {
       signatureNote: "Thoughtful by design · Private by default",
     },
     beyondOrdinary: {
-      eyebrow: "Beyond Ordinary Letters",
-      title: "Personal digital keepsakes that open like a thoughtful surprise",
+      eyebrow: "Inside Every Letter",
+      title: "Everything that turns a note into a keepsake",
       subtitle:
-        "Keep it simple with a classic letter, or tuck in small interactive moments they can open along the way.",
-      previewLink: "Experience a live letter",
+        "Keep your letter classic and minimal, or layer in memories, music, timed delivery, and interactive surprises.",
+      previewLink: "Browse all templates",
       items: [
         {
-          id: "cinematic-opening",
-          roman: "I",
-          title: "Full-screen cinematic letter openings",
+          id: "letter-designs-typography",
+          roman: "01",
+          title: "Beautiful letter designs & typography",
           description:
-            "Watercolor flowers bloom gently around the envelope before the wax seal opens and your letter unfolds.",
-          detail: "Five-step reveal",
+            "Choose warm ivory, blush rose, sage botanical, champagne parchment, or midnight dusk paper paired with editorial, handwritten, or typewriter type.",
+          detail: "5 paper tones · 8 typefaces",
+          ctaLabel: "Browse designs",
+          href: "/templates",
         },
         {
-          id: "interactive-moments",
-          roman: "II",
-          title: "Interactive Moments",
+          id: "envelopes-wax-seals",
+          roman: "02",
+          title: "Envelopes, wax seals & stationery",
           description:
-            "Hidden notes, thoughtful prompts, and gentle surprises paced naturally as they read.",
-          detail: "Natural reading pace",
+            "Customize envelope liner patterns, botanical corner illustrations, borders, and wax seal crests that open gently in full screen.",
+          detail: "Interactive arrival",
+          ctaLabel: "Customize stationery",
+          href: "/create",
         },
         {
-          id: "blooming-surprises",
-          roman: "III",
-          title: "Blooming flowers and hidden surprises",
+          id: "photos-videos-voice",
+          roman: "03",
+          title: "Photos, videos & voice messages",
           description:
-            "Flowers that open when tapped to show a sweet note, little promise, or kind reminder inside.",
-          detail: "Tap-to-bloom flowers",
+            "Attach favorite photos, short video clips, and voice notes stored privately and accessible only to authorized senders and recipients.",
+          detail: "Private media storage",
+          ctaLabel: "Add memories",
+          href: "/create",
         },
         {
-          id: "questions-scratch-cards",
-          roman: "IV",
-          title: "Interactive questions and scratch cards",
+          id: "interactive-keepsakes",
+          roman: "04",
+          title: "Interactive keepsakes & hidden surprises",
           description:
-            "Gold foil scratch cards and thoughtful questions your recipient can reply to right inside the letter.",
-          detail: "Interactive replies",
+            "Include tap-to-bloom watercolor roses, foil scratch cards, memory flip cards, clue trails, wrapped gifts, and reply questions.",
+          detail: "7 keepsake elements",
+          ctaLabel: "Try Blooming Love",
+          href: "/create?preset=blooming-love",
         },
         {
-          id: "time-capsules",
-          roman: "V",
-          title: "Time capsules and treasure hunts",
+          id: "music-atmosphere",
+          roman: "05",
+          title: "Music atmosphere via Spotify & YouTube",
           description:
-            "Letters timed for a special morning or playful clue trails that lead to a final surprise.",
-          detail: "Scheduled & guided reveals",
+            "Attach a meaningful Spotify track, playlist, or YouTube video so your chosen song waits right inside the opened letter.",
+          detail: "Spotify & YouTube embeds",
+          ctaLabel: "Compose with music",
+          href: "/create",
         },
         {
-          id: "memory-scrapbooks",
-          roman: "VI",
-          title: "Memory scrapbooks",
+          id: "scheduled-delivery",
+          roman: "06",
+          title: "Scheduled future delivery",
           description:
-            "Favorite photos, dated captions, and shared snapshots gathered in one warm place.",
-          detail: "Photo keepsakes",
+            "Pick an exact future date and time in your local timezone. Scheduled letters remain locked until delivery time arrives.",
+          detail: "Timed reveals",
+          ctaLabel: "Create a Time Capsule",
+          href: "/create?preset=time-capsule",
+        },
+      ],
+    },
+    experiencesShowcase: {
+      eyebrow: "Ready-Made Experiences",
+      title: "Start with a curated keepsake, then make every word yours",
+      subtitle:
+        "Preview any ready-made experience as your recipient would see it, or open it straight inside the Writing Room.",
+      exploreAll: "Explore All Templates",
+      previewLabel: "Preview",
+      useExperienceLabel: "Use This Experience",
+      keepsakesLabel: (count: number) =>
+        count === 1 ? "1 keepsake" : `${count} keepsakes`,
+    },
+    writingRoomShowcase: {
+      eyebrow: "The 3D Writing Room",
+      title: "Step inside a calm study overlooking four garden atmospheres",
+      subtitle:
+        "When you open the studio, compose on an interactive desk with movable wax stamps, envelopes, and fountain pens framed by your chosen window view—or switch to the guided 2D studio anytime.",
+      ctaLabel: "Enter the Writing Room",
+      atmospheres: [
+        {
+          id: "morning-garden",
+          name: "Morning Garden",
+          mood: "Sunlit ivory daylight",
+          caption:
+            "Soft morning light across blooming garden roses and warm linen stationery.",
+        },
+        {
+          id: "rainy-afternoon",
+          name: "Rainy Afternoon",
+          mood: "Quiet overcast glow",
+          caption:
+            "Gentle rain outside the window paired with warm brass desk lamp light.",
+        },
+        {
+          id: "sunset-garden",
+          name: "Sunset Garden",
+          mood: "Amber golden hour",
+          caption:
+            "Warm apricot twilight spilling over parchment paper and drifting petals.",
+        },
+        {
+          id: "moonlit-garden",
+          name: "Moonlit Garden",
+          mood: "Calm midnight stillness",
+          caption:
+            "Deep indigo garden night lit softly by candlelight for late-night thoughts.",
         },
       ],
     },
@@ -250,35 +381,117 @@ export const dictionaries: Record<Locale, Dictionary> = {
       ctaLabel: "Open the Letter Studio",
     },
     occasions: {
-      eyebrow: "Explore Occasions",
+      eyebrow: "Special Occasions",
       title: "Letters made for every moment worth keeping",
       subtitle:
-        "Start with a sample letter or write everything in your own words.",
+        "Browse curated themes by occasion and filter directly in our Template Gallery.",
       exploreLabel: "Browse all templates",
     },
     howItWorks: {
-      eyebrow: "How It Works",
+      eyebrow: "How EVERLETTER Works",
       title: "Three simple steps from thought to keepsake",
       subtitle:
-        "Easy for you, with no sign-up required for the person opening your letter.",
+        "Unhurried for you to compose, effortless for your recipient to open.",
       steps: [
         {
           number: "01",
-          title: "Create something meaningful",
+          title: "Choose an experience",
           description:
-            "Start with an occasion, a ready-made experience, or a blank page ready for your own words.",
+            "Select a ready-made design or start with a blank letter.",
         },
         {
           number: "02",
-          title: "Personalize your experience",
+          title: "Make it yours",
           description:
-            "Pick your paper tone, font, photos, voice notes, Spotify or YouTube songs, and interactive moments.",
+            "Write your message, add memories, music, photos and interactive surprises.",
         },
         {
           number: "03",
-          title: "Send your letter privately",
+          title: "Send it with feeling",
           description:
-            "Add an optional passcode or reveal date and share a private link they can open in full screen.",
+            "Share privately or schedule it for a future moment.",
+        },
+      ],
+    },
+    privacyTrust: {
+      eyebrow: "Privacy & Trust",
+      title: "Built for quiet, personal sharing—never public feeds",
+      subtitle:
+        "Your letters are meant for the person you wrote them for. Here is how EVERLETTER protects access to every keepsake.",
+      items: [
+        {
+          id: "private-sharing",
+          title: "Private letter sharing",
+          description:
+            "Each sent letter receives an unguessable private link and stays hidden from public discovery or feeds.",
+        },
+        {
+          id: "optional-passcode",
+          title: "Optional passcode protection",
+          description:
+            "Require an extra passcode before a recipient can unseal the envelope, verified server-side.",
+        },
+        {
+          id: "scheduled-locks",
+          title: "Scheduled visibility restrictions",
+          description:
+            "Letters scheduled for a future date stay sealed and inaccessible until their scheduled delivery time arrives.",
+        },
+        {
+          id: "private-media",
+          title: "Authorized private media access",
+          description:
+            "Uploaded photos, videos, and voice notes are stored in private buckets and served through short-lived authorized links.",
+        },
+        {
+          id: "no-recipient-account",
+          title: "No recipient account required",
+          description:
+            "Your recipient can open shared letters right away from their link without creating an account.",
+        },
+      ],
+    },
+    faq: {
+      eyebrow: "Questions & Care",
+      title: "Everything you might wonder before writing",
+      subtitle:
+        "Clear, honest answers grounded in how EVERLETTER works today.",
+      items: [
+        {
+          id: "faq-recipient-account",
+          question: "Does my recipient need an account?",
+          answer:
+            "No. Recipients can open a shared letter directly from the private link you send—no sign-up or login is required. If you set a passcode, they simply enter it to unseal the letter.",
+        },
+        {
+          id: "faq-schedule",
+          question: "Can I schedule a letter?",
+          answer:
+            "Yes. Signed-in senders can schedule delivery for a future date and time shown in their local timezone. Before that delivery moment, the letter contents and attachments stay inaccessible.",
+        },
+        {
+          id: "faq-media",
+          question: "Can I add photos, videos and voice messages?",
+          answer:
+            "Yes. When signed in, you can attach photos (JPEG, PNG, WebP), short videos (MP4, WebM), and voice recordings directly in the studio. Files are stored privately and loaded only for authorized senders and recipients.",
+        },
+        {
+          id: "faq-passcode",
+          question: "Can I protect a letter with a passcode?",
+          answer:
+            "Yes. You can add an optional passcode before sending. Recipients must enter the correct passcode on the sealed gate before the letter or its media are revealed.",
+        },
+        {
+          id: "faq-music",
+          question: "Can I use Spotify or YouTube music links?",
+          answer:
+            "Yes. You can paste a Spotify track, album, or playlist URL or a YouTube video URL to include an embedded music player inside your letter experience.",
+        },
+        {
+          id: "faq-free",
+          question: "Is EVERLETTER free?",
+          answer:
+            "Yes. Creating, customizing, scheduling, and privately sharing letters is free. Leaving a tip or appearing in the Garden of Appreciation is completely optional.",
         },
       ],
     },
@@ -291,7 +504,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
       secondaryCta: "Explore Templates",
     },
     footer: {
-      promise: "Private by design · Free core experience · English & Filipino",
+      promise:
+        "Private by design · Free core experience · English & Filipino",
       rights: "EVERLETTER — Every feeling deserves a letter.",
       languageLabel: "Language",
       navigationHeading: "Explore",
@@ -323,10 +537,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
       eyebrow: "Mga Pribadong Liham",
       headline: "Bawat damdamin ay karapat-dapat sa isang liham.",
       subheadline:
-        "Sumulat ng mga liham na may mainit na papel, watercolor na mga rosas, paboritong musika, at wax seal na bumubukas—pribadong ipinadadala sa taong mahalaga sa iyo.",
-      primaryCta: "Sumulat ng Liham",
-      secondaryCta: "Tingnan ang Mga Karanasan",
-      privacyNote: "Hindi kailangan ng account ng tatanggap para mabasa ang liham.",
+        "Gumawa ng magandang digital na liham na puno ng alaala, musika, sorpresa, at lahat ng nais sabihin ng iyong puso.",
+      primaryCta: "Create Your Letter",
+      secondaryCta: "Explore Experiences",
+      privacyNote:
+        "Pribadong pagbabahagi · Opsyonal na passcode · Hindi kailangan ng account ng tatanggap",
       sealPrompt: "Pindutin ang wax seal para buksan",
       sealOpened: "Selyadong may pagmamahal",
       sealClose: "Itiklop muli ang liham",
@@ -337,9 +552,24 @@ export const dictionaries: Record<Locale, Dictionary> = {
       sampleSender: "Nagmamahal",
       editorialCaption: "Ivory na papel at mga tuyong talulot ng rosas",
     },
+    spotlight: {
+      eyebrow: "Subukan ang Liham",
+      title: "Damhin kung paano bumubukas ang isang liham bago ka magsulat",
+      subtitle:
+        "Pindutin ang wax seal sa ibaba para buksan ang halimbawang sulat at mamukadkad ang nakatagong rosas.",
+      skipLabel: "Buksan agad",
+      resetLabel: "Isara muli ang sobre",
+      keepsakePrompt: "Pindutin ang rosas para makita ang tala",
+      keepsakeNote:
+        "Salamat sa bawat tahimik na sandali na nagpapagaan ng karaniwang linggo.",
+      createSimilarCta: "Gumawa ng katulad na liham",
+      stepSealed: "Nakasarang halimbawang liham",
+      stepOpened: "Nabuksang halimbawang liham",
+    },
     brandStory: {
       eyebrow: "Ang Aming Pilosopiya",
-      title: "Mabilis mawala ang mga text. Ang isang liham ay nananatiling alaala.",
+      title:
+        "Mabilis mawala ang mga text. Ang isang liham ay nananatiling alaala.",
       paragraphs: [
         "Madalas nauuwi sa mabilisang chat ang mga bagay na pinakamahalaga sa atin. May mga damdaming kailangan ng mas payapang espasyo at mas maraming puso.",
         "Binibigyan ka ng EVERLETTER ng pribadong lugar para isulat ang mga ito—may mainit na papel, watercolor na rosas, at wax seal na naghihintay buksan.",
@@ -349,59 +579,119 @@ export const dictionaries: Record<Locale, Dictionary> = {
       signatureNote: "Maingat sa disenyo · Pribado ayon sa kalikasan",
     },
     beyondOrdinary: {
-      eyebrow: "Higit sa Karaniwang Liham",
-      title: "Mga liham na bumubukas na parang isang munting seremonya",
+      eyebrow: "Sa Loob ng Bawat Liham",
+      title: "Lahat ng nagpaparamdam na parang isang tunay na alaala",
       subtitle:
-        "Magsimula sa isang klasikong liham o magdagdag ng mga interaktibong sandali na tatagal sa alaala.",
-      previewLink: "Subukan ang halimbawang liham",
+        "Panatilihing payak ang iyong sulat o magdagdag ng larawan, musika, nakatakdang paghahatid, at interaktibong sorpresa.",
+      previewLink: "Tingnan ang lahat ng template",
       items: [
         {
-          id: "cinematic-opening",
-          roman: "I",
-          title: "Full-screen na pagbubukas ng liham",
+          id: "letter-designs-typography",
+          roman: "01",
+          title: "Magagandang disenyo at tipo ng sulat",
           description:
-            "Unti-unting namumukadkad ang mga watercolor na bulaklak bago mabuksan ang wax seal at umangat ang iyong liham.",
-          detail: "Limang yugto ng pagbubukas",
+            "Pumili ng warm ivory, blush rose, sage botanical, champagne parchment, o midnight dusk na papel kasama ang mga klasikong o sulat-kamay na font.",
+          detail: "5 kulay ng papel · 8 font",
+          ctaLabel: "Tingnan ang mga disenyo",
+          href: "/templates",
         },
         {
-          id: "interactive-moments",
-          roman: "II",
-          title: "Mga Interaktibong Sandali",
+          id: "envelopes-wax-seals",
+          roman: "02",
+          title: "Sobre, wax seal at stationery",
           description:
-            "Mga nakatagong mensahe at munting tala na dahan-dahang lumilitaw habang binabasa ang liham.",
-          detail: "Maingat na daloy ng pagbabasa",
+            "Iayon ang disenyo ng sobre, mga bulaklak sa sulok, at wax seal na dahan-dahang bumubukas sa buong screen.",
+          detail: "Maingat na pagbubukas",
+          ctaLabel: "Iayon ang stationery",
+          href: "/create",
         },
         {
-          id: "blooming-surprises",
-          roman: "III",
-          title: "Namumukadkad na bulaklak at sorpresa",
+          id: "photos-videos-voice",
+          roman: "03",
+          title: "Mga larawan, video at mensaheng boses",
           description:
-            "Mga bulaklak na namumukadkad sa isang tapik upang ipakita ang mga nakatagong mensahe at pangako.",
-          detail: "Namumukadkad sa bawat pindot",
+            "Maglakip ng paboritong larawan, maiikling video, at rekord ng boses na pribado lang para sa nagpadala at tatanggap.",
+          detail: "Pribadong imbakan ng media",
+          ctaLabel: "Magdagdag ng alaala",
+          href: "/create",
         },
         {
-          id: "questions-scratch-cards",
-          roman: "IV",
-          title: "Mga tanong at scratch card",
+          id: "interactive-keepsakes",
+          roman: "04",
+          title: "Mga interaktibong keepsake at sorpresa",
           description:
-            "Mga gintong scratch card at tanong na maaaring sagutin mismo ng tatanggap sa loob ng liham.",
-          detail: "Interaktibong tugon",
+            "Magdagdag ng namumukadkad na rosas, scratch card, flip card, clue trail, regalo, at mga tanong na masasagot.",
+          detail: "7 interaktibong elemento",
+          ctaLabel: "Subukan ang Blooming Love",
+          href: "/create?preset=blooming-love",
         },
         {
-          id: "time-capsules",
-          roman: "V",
-          title: "Time capsule at treasure hunt",
+          id: "music-atmosphere",
+          roman: "05",
+          title: "Musikang hatid ng Spotify at YouTube",
           description:
-            "Mga liham na nakatakda para sa hinaharap o serye ng mga pahiwatig patungo sa huling sorpresang tala.",
-          detail: "Itinakdang paghahatid",
+            "Maglakip ng link mula sa Spotify o YouTube para tumugtog ang paborito ninyong awitin sa loob ng liham.",
+          detail: "Spotify at YouTube",
+          ctaLabel: "Magsulat na may musika",
+          href: "/create",
         },
         {
-          id: "memory-scrapbooks",
-          roman: "VI",
-          title: "Scrapbook ng mga alaala",
+          id: "scheduled-delivery",
+          roman: "06",
+          title: "Nakatakdang paghahatid sa hinaharap",
           description:
-            "Piling mga larawan at maikling kuwento na nakaayos na parang isang pribadong album ng alaala.",
-          detail: "Iningatang mga sandali",
+            "Pumili ng takdang petsa at oras ayon sa iyong timezone. Mananatiling sarado ang liham hanggang sa tamang oras.",
+          detail: "Takdang pagbubukas",
+          ctaLabel: "Gumawa ng Time Capsule",
+          href: "/create?preset=time-capsule",
+        },
+      ],
+    },
+    experiencesShowcase: {
+      eyebrow: "Handang Mga Karanasan",
+      title: "Magsimula sa isang handang disenyo, saka gawing sa iyo",
+      subtitle:
+        "I-preview kung paano ito bubuksan ng tatanggap o buksan agad sa Writing Room.",
+      exploreAll: "Explore All Templates",
+      previewLabel: "I-preview",
+      useExperienceLabel: "Gamitin Ito",
+      keepsakesLabel: (count: number) =>
+        count === 1 ? "1 keepsake" : `${count} na keepsake`,
+    },
+    writingRoomShowcase: {
+      eyebrow: "Ang 3D Writing Room",
+      title: "Magsulat sa isang payapang silid na may apat na tanawin sa hardin",
+      subtitle:
+        "Sa loob ng studio, maaari kang magsulat sa mesang may nagagalaw na wax stamp, sobre, at pluma—o lumipat sa gabay na 2D studio anumang oras.",
+      ctaLabel: "Enter the Writing Room",
+      atmospheres: [
+        {
+          id: "morning-garden",
+          name: "Morning Garden",
+          mood: "Liwanag ng umaga",
+          caption:
+            "Maaliwalas na sinag ng umaga sa hardin ng rosas at mainit na papel.",
+        },
+        {
+          id: "rainy-afternoon",
+          name: "Rainy Afternoon",
+          mood: "Payapang ulan sa hapon",
+          caption:
+            "Marahang ulan sa labas ng bintana kasama ang mainit na ilaw sa mesa.",
+        },
+        {
+          id: "sunset-garden",
+          name: "Sunset Garden",
+          mood: "Gintong takipsilim",
+          caption:
+            "Mainit na kulay kahel ng paglubog ng araw sa ibabaw ng parchment.",
+        },
+        {
+          id: "moonlit-garden",
+          name: "Moonlit Garden",
+          mood: "Tahimik na gabi",
+          caption:
+            "Payapang gabing may liwanag ng buwan at kandila para sa taos-pusong sulat.",
         },
       ],
     },
@@ -448,7 +738,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
       eyebrow: "Mga Okasyon",
       title: "Disenyo para sa bawat mahalagang kabanata",
       subtitle:
-        "Magsimula sa isang handang istilo o isulat sa sarili mong boses.",
+        "Pumili ayon sa okasyon at mag-filter nang direkta sa Template Gallery.",
       exploreLabel: "Tingnan ang lahat ng template",
     },
     howItWorks: {
@@ -458,34 +748,116 @@ export const dictionaries: Record<Locale, Dictionary> = {
       steps: [
         {
           number: "01",
-          title: "Piliin ang iyong simula",
+          title: "Choose an experience",
           description:
-            "Pumili ng handang okasyon, interaktibong karanasan, o blangkong papel para sa iyong mga salita.",
+            "Pumili ng handang disenyo o magsimula sa blangkong liham.",
         },
         {
           number: "02",
-          title: "Iayon ang disenyo",
+          title: "Make it yours",
           description:
-            "Piliin ang kulay ng papel, tipo ng sulat, mga larawan, boses, musika mula sa Spotify o YouTube, at mga interaktibong sandali.",
+            "Isulat ang mensahe at magdagdag ng alaala, musika, larawan, at interaktibong sorpresa.",
         },
         {
           number: "03",
-          title: "Ipadala nang pribado",
+          title: "Send it with feeling",
           description:
-            "Iselyo gamit ang pribadong link, opsyonal na passcode, o takdang petsa ng pagbubukas.",
+            "Ipadala nang pribado o itakda para sa espesyal na petsa sa hinaharap.",
+        },
+      ],
+    },
+    privacyTrust: {
+      eyebrow: "Privacy at Tiwala",
+      title: "Idinisenyo para sa pribadong pagbabahagi—hindi pampublikong feed",
+      subtitle:
+        "Ang bawat liham ay para lamang sa taong pinadalhan mo. Narito ang mga totoong pananggalang sa EVERLETTER.",
+      items: [
+        {
+          id: "private-sharing",
+          title: "Pribadong pagbabahagi ng liham",
+          description:
+            "Bawat ipinadalang liham ay may mahabang pribadong link at hindi nakalista sa pampublikong feed.",
+        },
+        {
+          id: "optional-passcode",
+          title: "Opsyonal na passcode",
+          description:
+            "Puwedeng magdagdag ng passcode na sinusuri sa server bago mabuksan ang liham.",
+        },
+        {
+          id: "scheduled-locks",
+          title: "Takdang oras bago mabuksan",
+          description:
+            "Ang mga liham na nakatakda sa hinaharap ay nananatiling nakasara hanggang dumating ang oras ng paghahatid.",
+        },
+        {
+          id: "private-media",
+          title: "Pribadong access sa mga larawan at boses",
+          description:
+            "Ang mga kalakip na larawan, video, at rekord ng boses ay nakatago sa pribadong storage at binubuksan lamang para sa awtorisadong link.",
+        },
+        {
+          id: "no-recipient-account",
+          title: "Hindi kailangan ng account ng tatanggap",
+          description:
+            "Mababasa agad ng pinadalhan ang liham mula sa link nang hindi gumagawa ng bagong account.",
+        },
+      ],
+    },
+    faq: {
+      eyebrow: "Mga Tanong at Sagot",
+      title: "Mga sagot bago ka magsimulang magsulat",
+      subtitle: "Tapat at malinaw na gabay batay sa aktwal na kakayahan ng EVERLETTER.",
+      items: [
+        {
+          id: "faq-recipient-account",
+          question: "Does my recipient need an account?",
+          answer:
+            "Hindi. Mabubuksan ng tatanggap ang liham gamit ang pribadong link na ipinadala mo nang walang sign-up o login.",
+        },
+        {
+          id: "faq-schedule",
+          question: "Can I schedule a letter?",
+          answer:
+            "Oo. Ang mga naka-sign in na gumagawa ng liham ay puwedeng magtakda ng petsa at oras ng paghahatid ayon sa kanilang lokal na timezone.",
+        },
+        {
+          id: "faq-media",
+          question: "Can I add photos, videos and voice messages?",
+          answer:
+            "Oo. Puwedeng maglakip ng mga larawan (JPEG, PNG, WebP), maiikling video (MP4, WebM), at rekord ng boses kapag naka-sign in.",
+        },
+        {
+          id: "faq-passcode",
+          question: "Can I protect a letter with a passcode?",
+          answer:
+            "Oo. Puwede kang maglagay ng opsyonal na passcode na kailangang ilagay ng tatanggap bago mabuksan ang liham.",
+        },
+        {
+          id: "faq-music",
+          question: "Can I use Spotify or YouTube music links?",
+          answer:
+            "Oo. Mag-paste lang ng valid na link mula sa Spotify o YouTube para isama ang player sa loob ng liham.",
+        },
+        {
+          id: "faq-free",
+          question: "Is EVERLETTER free?",
+          answer:
+            "Oo. Libre ang pagsusulat, pag-aayos ng disenyo, pagtatakda ng petsa, at pribadong pagbabahagi ng mga liham.",
         },
       ],
     },
     finalCta: {
       eyebrow: "Simulan ang Iyong Liham",
-      headline: "May mga damdaming higit pa sa isang chat.",
+      headline: "Some feelings deserve more than a message.",
       description:
         "Maglaan ng ilang tahimik na minuto para isulat ang mahalaga sa iyong puso.",
-      primaryCta: "Sumulat ng Liham",
+      primaryCta: "Create Your Letter",
       secondaryCta: "Tingnan ang Mga Template",
     },
     footer: {
-      promise: "Pribado ayon sa disenyo · Libreng pangunahing karanasan · English & Filipino",
+      promise:
+        "Pribado ayon sa disenyo · Libreng pangunahing karanasan · English & Filipino",
       rights: "EVERLETTER — Bawat damdamin ay karapat-dapat sa isang liham.",
       languageLabel: "Wika",
       navigationHeading: "Tuklasin",
@@ -499,4 +871,3 @@ export const dictionaries: Record<Locale, Dictionary> = {
     },
   },
 };
-

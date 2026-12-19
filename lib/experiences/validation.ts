@@ -437,6 +437,7 @@ export function sanitizeMediaItems(
   const maxItems = options?.maxItems ?? 20;
   const allowBlob = Boolean(options?.allowBlob);
   const items: ExperienceMediaItem[] = [];
+  const seenKeys = new Set<string>();
 
   for (let i = 0; i < raw.length && items.length < maxItems; i += 1) {
     const entry = raw[i];
@@ -449,20 +450,56 @@ export function sanitizeMediaItems(
       MEDIA_KINDS.has(record.kind as MediaAttachmentKind)
         ? (record.kind as MediaAttachmentKind)
         : null;
-    const url = typeof record.url === "string" ? record.url.trim() : "";
+    const rawUrl = typeof record.url === "string" ? record.url.trim() : "";
 
-    if (!kind || !isSafeStudioMediaUrl(url, allowBlob)) {
+    if (!kind || !isSafeStudioMediaUrl(rawUrl, allowBlob)) {
       continue;
     }
 
-    const id = sanitizePlainText(record.id, 80, { fallback: `media-${i}` });
+    // Never persist raw Supabase Storage paths directly
+    if (/\/storage\/v1\/object\/(?:public|sign)\/letter-media\//i.test(rawUrl)) {
+      continue;
+    }
+
+    const managedMatch =
+      /^\/api\/letters\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\?.*)?$/i.exec(
+        rawUrl
+      );
+    const mediaId = managedMatch
+      ? managedMatch[1].toLowerCase()
+      : typeof record.mediaId === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            record.mediaId.trim()
+          )
+        ? record.mediaId.trim().toLowerCase()
+        : undefined;
+
+    const url = mediaId ? `/api/letters/media/${mediaId}` : rawUrl;
+    const dedupeKey = mediaId ? `managed:${mediaId}` : `${kind}:${url}`;
+    if (seenKeys.has(dedupeKey)) {
+      continue;
+    }
+    seenKeys.add(dedupeKey);
+
+    const id = sanitizePlainText(record.id, 80, {
+      fallback: mediaId ? `media-${mediaId.slice(0, 8)}` : `media-${i}`,
+    });
     const caption = sanitizePlainText(record.caption, 160);
+    const mimeType = sanitizePlainText(record.mimeType, 80) || undefined;
+    const fileName = sanitizePlainText(record.fileName, 180) || undefined;
+    const rawSize = Number(record.byteSize);
+    const byteSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.round(rawSize) : undefined;
 
     items.push({
       id,
       kind,
       url,
       caption: caption || undefined,
+      ...(mediaId ? { mediaId } : {}),
+      ...(mimeType ? { mimeType } : {}),
+      ...(byteSize ? { byteSize } : {}),
+      ...(fileName ? { fileName } : {}),
     });
   }
 

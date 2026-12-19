@@ -1,4 +1,13 @@
 import { NextResponse } from "next/server";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -9,6 +18,11 @@ import {
 import { sanitizeSupportSubmission } from "@/lib/support/validation";
 
 export async function POST(request: Request) {
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -19,12 +33,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const parsed = sanitizeSupportSubmission(rawBody, { requireAmount: true });
+  const parsed = sanitizeSupportSubmission(rawBody);
   if (!parsed.valid) {
     return NextResponse.json(
       { submitted: false, error: parsed.error },
       { status: 400 }
     );
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "support_ip",
+      keyParts: [clientIp],
+      limit: 5,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      submitted: false,
+      error: "Too many support notes sent recently. Please try again later.",
+    });
   }
 
   const supabase = await getSupabaseServerClient();
@@ -44,8 +75,8 @@ export async function POST(request: Request) {
     // Unique submission_key prevents duplicate records from repeated clicks.
     const { error } = await supabase.from("support_submissions").insert({
       submission_key: parsed.data.submissionKey,
-      transaction_reference: parsed.data.transactionReference,
-      amount_php: parsed.data.amountPhp,
+      transaction_reference: null,
+      amount_php: null,
       supporter_note: parsed.data.supporterNote,
       show_in_garden: parsed.data.showInGarden,
       garden_display_name: parsed.data.gardenDisplayName,

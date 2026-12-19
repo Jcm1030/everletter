@@ -10,7 +10,6 @@ import { getMayaSupportConfig, MAYA_QR_ASSET_PATH } from "@/lib/support/config";
 import {
   sanitizeSupportSubmission,
   sanitizeVerificationAction,
-  validateCustomAmount,
 } from "@/lib/support/validation";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -26,7 +25,7 @@ describe("Maya support config & validation", () => {
     process.env.NEXT_PUBLIC_MAYA_ACCOUNT_NAME = originalMayaName;
   });
 
-  it("exposes configurable Maya QR path and does not invent an account name when unset", () => {
+  it("exposes configurable Maya QR path and account display name config", () => {
     expect(MAYA_QR_ASSET_PATH).toBe(
       "/assets/aistudio/IMG_20261213_210725_44ee85cf.jpg"
     );
@@ -34,76 +33,75 @@ describe("Maya support config & validation", () => {
     const unconfigured = getMayaSupportConfig();
     expect(unconfigured.isAccountNameConfigured).toBe(false);
     expect(unconfigured.accountDisplayName).toBeNull();
+
+    process.env.NEXT_PUBLIC_MAYA_ACCOUNT_NAME = "Juan Dela Cruz";
+    const configured = getMayaSupportConfig();
+    expect(configured.isAccountNameConfigured).toBe(true);
+    expect(configured.accountDisplayName).toBe("Juan Dela Cruz");
   });
 
-  it("validates custom amounts strictly and rejects empty, zero, negative, or malformed values", () => {
-    expect(validateCustomAmount("150.5").valid).toBe(true);
-    expect(validateCustomAmount("").valid).toBe(false);
-    expect(validateCustomAmount(0).valid).toBe(false);
-    expect(validateCustomAmount(-50).valid).toBe(false);
-    expect(validateCustomAmount("100abc").valid).toBe(false);
-    expect(validateCustomAmount(2_000_000).valid).toBe(false);
-  });
-
-  it("validates EVERLETTER Garden consent, display name safety, and submissionKey", () => {
-    const privateSupport = sanitizeSupportSubmission(
-      {
-        submissionKey: "11111111-1111-4111-8111-111111111111",
-        amount: "150.5",
-        showInGarden: false,
-        gardenDisplayName: "Ignored When Private",
-      },
-      { requireAmount: true }
-    );
+  it("accepts submissions without amount or transactionReference and always sets them to null", () => {
+    const privateSupport = sanitizeSupportSubmission({
+      submissionKey: "11111111-1111-4111-8111-111111111111",
+      amount: "150.5",
+      transactionReference: "MAYA-IGNORED",
+      showInGarden: false,
+      gardenDisplayName: "Ignored When Private",
+    });
     expect(privateSupport.valid).toBe(true);
     if (privateSupport.valid) {
-      expect(privateSupport.data.amountPhp).toBe(150.5);
+      expect(privateSupport.data.amountPhp).toBeNull();
+      expect(privateSupport.data.transactionReference).toBeNull();
       expect(privateSupport.data.showInGarden).toBe(false);
       expect(privateSupport.data.gardenDisplayName).toBeNull();
     }
 
-    const publicSupport = sanitizeSupportSubmission(
-      {
-        submissionKey: "11111111-1111-4111-8111-111111111111",
-        amount: 200,
-        showInGarden: true,
-        gardenDisplayName: "  Camille R. ",
-      },
-      { requireAmount: true }
-    );
+    const missingKey = sanitizeSupportSubmission({});
+    expect(missingKey.valid).toBe(false);
+
+    const minimalSupport = sanitizeSupportSubmission({
+      submissionKey: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(minimalSupport.valid).toBe(true);
+    if (minimalSupport.valid) {
+      expect(minimalSupport.data.submissionKey).toBe(
+        "11111111-1111-4111-8111-111111111111"
+      );
+      expect(minimalSupport.data.amountPhp).toBeNull();
+      expect(minimalSupport.data.transactionReference).toBeNull();
+      expect(minimalSupport.data.showInGarden).toBe(false);
+    }
+
+    const publicSupport = sanitizeSupportSubmission({
+      submissionKey: "11111111-1111-4111-8111-111111111111",
+      showInGarden: true,
+      gardenDisplayName: "  Camille R. ",
+    });
     expect(publicSupport.valid).toBe(true);
     if (publicSupport.valid) {
+      expect(publicSupport.data.amountPhp).toBeNull();
+      expect(publicSupport.data.transactionReference).toBeNull();
       expect(publicSupport.data.showInGarden).toBe(true);
       expect(publicSupport.data.gardenDisplayName).toBe("Camille R.");
     }
 
-    const missingGardenName = sanitizeSupportSubmission(
-      {
-        amount: 100,
-        showInGarden: true,
-        gardenDisplayName: " ",
-      },
-      { requireAmount: true }
-    );
+    const missingGardenName = sanitizeSupportSubmission({
+      submissionKey: "11111111-1111-4111-8111-111111111111",
+      showInGarden: true,
+      gardenDisplayName: " ",
+    });
     expect(missingGardenName.valid).toBe(false);
 
-    const unsafeGardenName = sanitizeSupportSubmission(
-      {
-        amount: 100,
-        showInGarden: true,
-        gardenDisplayName: "camille@example.com",
-      },
-      { requireAmount: true }
-    );
+    const unsafeGardenName = sanitizeSupportSubmission({
+      submissionKey: "11111111-1111-4111-8111-111111111111",
+      showInGarden: true,
+      gardenDisplayName: "camille@example.com",
+    });
     expect(unsafeGardenName.valid).toBe(false);
 
-    const badSubmissionKey = sanitizeSupportSubmission(
-      {
-        submissionKey: "not-a-uuid",
-        amount: 100,
-      },
-      { requireAmount: true }
-    );
+    const badSubmissionKey = sanitizeSupportSubmission({
+      submissionKey: "not-a-uuid",
+    });
     expect(badSubmissionKey.valid).toBe(false);
   });
 
@@ -133,20 +131,7 @@ describe("Support submission, duplicate guard, garden, & developer verification 
     process.env.EVERLETTER_DEVELOPER_EMAIL = originalDeveloperEmail;
   });
 
-  it("rejects missing or invalid custom amounts on POST /api/support", async () => {
-    const req = new Request("http://localhost:3000/api/support", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        transactionReference: "MAYA-2026-XYZ",
-      }),
-    });
-
-    const res = await submitSupport(req);
-    expect(res.status).toBe(400);
-  });
-
-  it("stores supporter submissions strictly as PENDING and handles duplicate clicks idempotently", async () => {
+  it("stores supporter submissions without amount or transaction reference strictly as PENDING and handles duplicate clicks idempotently", async () => {
     const insertSpy = vi
       .fn()
       .mockResolvedValueOnce({ error: null })
@@ -161,11 +146,12 @@ describe("Support submission, duplicate guard, garden, & developer verification 
 
     const payload = {
       submissionKey: "22222222-2222-4222-8222-222222222222",
-      transactionReference: "MAYA-2026-XYZ",
-      amount: 250,
       note: "Love the studio!",
       showInGarden: true,
       gardenDisplayName: "Elena M.",
+      // Even if a client attempts to pass amount, reference, or PAID status, backend enforces null & PENDING
+      transactionReference: "MAYA-2026-XYZ",
+      amount: 250,
       status: "PAID",
     };
 
@@ -186,8 +172,8 @@ describe("Support submission, duplicate guard, garden, & developer verification 
     expect(firstJson.status).toBe("PENDING");
     expect(insertSpy).toHaveBeenCalledWith({
       submission_key: "22222222-2222-4222-8222-222222222222",
-      transaction_reference: "MAYA-2026-XYZ",
-      amount_php: 250,
+      transaction_reference: null,
+      amount_php: null,
       supporter_note: "Love the studio!",
       show_in_garden: true,
       garden_display_name: "Elena M.",
@@ -215,7 +201,7 @@ describe("Support submission, duplicate guard, garden, & developer verification 
   it("exposes ONLY verified consented display names in GET /api/support/garden", async () => {
     mockedGetSupabase.mockResolvedValue({
       from: (table: string) => {
-        expect(table).toBe("garden_entries");
+        expect(table).toBe("appreciation_garden_public");
         return {
           select: (columns: string) => {
             expect(columns).toBe("id, display_name, verified_at");
@@ -259,7 +245,9 @@ describe("Support submission, duplicate guard, garden, & developer verification 
       },
     } as unknown as Awaited<ReturnType<typeof getSupabaseServerClient>>);
 
-    const unauthRes = await getSupportSubmissions();
+    const unauthRes = await getSupportSubmissions(
+      new Request("http://localhost:3000/api/support/verify")
+    );
     expect(unauthRes.status).toBe(401);
 
     mockedGetSupabase.mockResolvedValue({
@@ -284,7 +272,9 @@ describe("Support submission, duplicate guard, garden, & developer verification 
       }),
     } as unknown as Awaited<ReturnType<typeof getSupabaseServerClient>>);
 
-    const forbiddenGet = await getSupportSubmissions();
+    const forbiddenGet = await getSupportSubmissions(
+      new Request("http://localhost:3000/api/support/verify")
+    );
     expect(forbiddenGet.status).toBe(403);
 
     const forbiddenPatch = await verifySupportSubmission(
@@ -362,7 +352,9 @@ describe("Support submission, duplicate guard, garden, & developer verification 
       }),
     } as unknown as Awaited<ReturnType<typeof getSupabaseServerClient>>);
 
-    const getRes = await getSupportSubmissions();
+    const getRes = await getSupportSubmissions(
+      new Request("http://localhost:3000/api/support/verify")
+    );
     expect(getRes.status).toBe(200);
     const listJson = (await getRes.json()) as {
       submissions: Array<{

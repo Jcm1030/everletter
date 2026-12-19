@@ -26,7 +26,7 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
     process.env.NEXT_PUBLIC_MAYA_ACCOUNT_NAME = originalMayaName;
   });
 
-  it("expands compact bubble card, opens in-app Maya modal, validates amount, shows QR & disclaimer, and records pending support once", async () => {
+  it("shows the personal Maya QR immediately without amount or reference fields and records pending support once", async () => {
     render(<DeveloperSupportWidget />);
 
     // Collapsed initially
@@ -42,37 +42,33 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
     expect(screen.getByText(SUPPORT_COPY.bubbleHeading)).toBeInTheDocument();
     expect(screen.getByText(SUPPORT_COPY.bubbleMessage)).toBeInTheDocument();
 
-    // Tap "♡ Support the Developer" -> opens in-app modal
+    // Tap "♡ Support the Developer" -> opens in-app modal directly at the Maya QR view
     fireEvent.click(
       screen.getByRole("button", { name: SUPPORT_COPY.bubbleButton })
     );
 
     expect(screen.getByText(SUPPORT_COPY.screenHeading)).toBeInTheDocument();
     expect(screen.getByText(SUPPORT_COPY.optionalNotice)).toBeInTheDocument();
+
+    // No amount-entry screen, preset amounts, custom amount, or transaction-reference fields
     expect(
       screen.queryByRole("group", { name: /suggested support amounts/i })
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^php 50$/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^php 50$/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/custom amount/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/selected amount/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/maya reference id/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^continue$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^back$/i })).not.toBeInTheDocument();
 
-    // Attempting Continue without an amount shows validation error
-    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/amount/i);
-
-    // Enter custom amount & Continue
-    fireEvent.change(screen.getByLabelText(/custom amount \(php\)/i), {
-      target: { value: "250" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-
-    // QR step displays selected amount, visible InstaPay QR image, instructions, Back & Close, without a name header above QR
-    expect(screen.getByText("PHP 250.00")).toBeInTheDocument();
+    // Personal QR image, copy, and download action appear immediately (without account name header above QR)
     expect(screen.queryByText(/maya account name/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Juan Dela Cruz")).not.toBeInTheDocument();
     const qrImage = screen.getByRole("img", { name: /qr code/i });
     expect(qrImage).toHaveAttribute("src", MAYA_QR_ASSET_PATH);
-    expect(screen.getByText(SUPPORT_COPY.qrInstructions)).toBeInTheDocument();
+    expect(
+      screen.getByText("Scan with Maya and send any amount you're comfortable with.")
+    ).toBeInTheDocument();
     expect(screen.getByText(SUPPORT_COPY.qrDownloadNote)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /download qr image/i })
@@ -80,7 +76,6 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
     expect(
       screen.getByText(SUPPORT_COPY.nonVerificationDisclaimer)
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^back$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^close$/i })).toBeInTheDocument();
 
     // Must not collect Maya passwords or OTPs
@@ -95,11 +90,7 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
       { target: { value: "Camille R." } }
     );
 
-    fireEvent.change(screen.getByLabelText(/maya reference id/i), {
-      target: { value: "MAYA889900" },
-    });
-
-    // Submit "I've sent my support"
+    // Submit "I've sent my support" without any amount or transaction reference
     const submitBtn = screen.getByRole("button", {
       name: SUPPORT_COPY.afterPaymentButton,
     });
@@ -111,6 +102,10 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
       expect(screen.getByRole("status")).toHaveTextContent(/pending/i);
     });
 
+    expect(
+      screen.getByText(/pending manual verification/i)
+    ).toBeInTheDocument();
+
     // Repeated clicks only trigger a single POST request
     expect(global.fetch).toHaveBeenCalledTimes(1);
 
@@ -119,6 +114,34 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
     expect(
       screen.queryByText(SUPPORT_COPY.thankYouHeading)
     ).not.toBeInTheDocument();
+  });
+
+  it("hides the floating support bubble while an active full-screen overlay claims space and restores it afterward", () => {
+    render(<DeveloperSupportWidget />);
+
+    expect(
+      screen.getByRole("button", { name: /open developer support card/i })
+    ).toBeInTheDocument();
+
+    fireEvent(
+      window,
+      new CustomEvent("everletter:overlay-visibility", {
+        detail: { source: "writing-room", hidden: true },
+      })
+    );
+    expect(
+      screen.queryByRole("button", { name: /open developer support card/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent(
+      window,
+      new CustomEvent("everletter:overlay-visibility", {
+        detail: { source: "writing-room", hidden: false },
+      })
+    );
+    expect(
+      screen.getByRole("button", { name: /open developer support card/i })
+    ).toBeInTheDocument();
   });
 });
 

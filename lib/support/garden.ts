@@ -8,11 +8,10 @@ export async function getPublicGardenSupporters(): Promise<GardenSupporterEntry[
   }
 
   try {
-    // Strictly select display names only from public.garden_entries.
-    // The table is populated solely when a support submission is manually CONFIRMED
-    // and show_in_garden = true.
+    // Strictly select approved, confirmed, explicitly consented display names
+    // from public.appreciation_garden_public (authoritative public Garden source).
     const { data, error } = await supabase
-      .from("garden_entries")
+      .from("appreciation_garden_public")
       .select("id, display_name, verified_at")
       .order("verified_at", { ascending: false })
       .limit(60);

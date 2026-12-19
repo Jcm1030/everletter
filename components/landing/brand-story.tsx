@@ -34,7 +34,7 @@ export function BrandStory({ locale = "en" }: BrandStoryProps) {
 
         {/* Emotional Brand Storytelling */}
         <div className="lg:col-span-7">
-          <p className="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#6f836a]">
+          <p className="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#53674f]">
             <span className="h-px w-8 bg-[#8fa189]" aria-hidden="true" />
             <span>{t.eyebrow}</span>
           </p>
@@ -43,7 +43,7 @@ export function BrandStory({ locale = "en" }: BrandStoryProps) {
             {t.title}
           </h2>
 
-          <div className="mt-6 space-y-4 text-base leading-relaxed text-[#5e4b51]">
+          <div className="mt-6 space-y-4 text-base leading-relaxed text-[#57444a]">
             {t.paragraphs.map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}
@@ -53,7 +53,7 @@ export function BrandStory({ locale = "en" }: BrandStoryProps) {
             <blockquote className="font-display text-xl italic leading-snug text-[#7c2b41] sm:text-2xl">
               “{t.pullQuote}”
             </blockquote>
-            <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-[#856f76]">
+            <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-[#6b585f]">
               {t.signatureNote}
             </p>
           </div>

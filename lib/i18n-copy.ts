@@ -88,6 +88,12 @@ export interface StudioCopy {
   clearBodyBtn: string;
   restorePrevWriting: string;
   restorePrevBtn: string;
+  invalidPresetNotice: string;
+  invalidOccasionNotice: string;
+  dismissNoticeBtn: string;
+  mobilePreviewOpenBtn: string;
+  mobilePreviewTitle: string;
+  closeMobilePreviewAria: string;
   presets: {
     ariaLabel: string;
     eyebrow: string;
@@ -116,6 +122,13 @@ export interface StudioCopy {
   };
   theme: {
     heading: string;
+    groupOverall: string;
+    groupTypography: string;
+    groupPaperDecor: string;
+    groupEnvelopeSeal: string;
+    groupMotion: string;
+    customizedBadge: string;
+    defaultBadge: string;
     paperFinish: string;
     accentColor: string;
     typography: string;
@@ -237,6 +250,29 @@ export interface StudioCopy {
     micUnavailableError: string;
     micDeclinedError: string;
     recordedCaption: string;
+    recordedCaptionClean: string;
+    uploadFileBtn: string;
+    uploadPhotoBtn: string;
+    uploadVideoBtn: string;
+    uploadAudioBtn: string;
+    supportedFormatsHint: string;
+    uploadingStatus: (percent: number) => string;
+    voiceUploadingStatus: string;
+    uploadFailedError: string;
+    signInToUploadNote: string;
+    retryUploadBtn: string;
+    cancelUploadBtn: string;
+    replaceMediaBtn: string;
+    replaceMediaAria: (label: string) => string;
+    externalLinkToggle: string;
+    privateUploadBadge: string;
+    pendingUploadBadge: string;
+    fileTooLargeError: (limitMb: number) => string;
+    unsupportedFileError: string;
+    maxCountError: (max: number) => string;
+    deleteMediaAria: (label: string) => string;
+    editCaptionAria: (label: string) => string;
+    storageSummaryNote: string;
   };
   music: {
     addMusicOptional: string;
@@ -259,6 +295,22 @@ export interface StudioCopy {
     heading: string;
     subtitle: string;
     emptyState: string;
+    categories: {
+      notes: string;
+      reveals: string;
+      gifts: string;
+    };
+    recipientDoesPrefix: string;
+    categoryDescriptions: Record<
+      | "interactive_message"
+      | "question"
+      | "scratch_card"
+      | "flip_card"
+      | "blooming_flower"
+      | "gift"
+      | "treasure_hunt",
+      string
+    >;
     palette: Record<
       | "interactive_message"
       | "question"
@@ -355,14 +407,33 @@ export interface StudioCopy {
     openAfterLabel: string;
     expireAfterLabel: string;
     clearDates: string;
+    timezoneIndicator: (tz: string) => string;
+    utcEquivalentLabel: (utc: string) => string;
+    recipientEmailLabel: string;
+    recipientEmailPlaceholder: string;
+    recipientEmailHint: string;
+    notifyRecipientDeliveryTitle: string;
+    notifyRecipientDeliveryDesc: string;
+    notifySenderDeliveryTitle: string;
+    notifySenderDeliveryDesc: string;
+    notifyFailureTitle: string;
+    notifyFailureDesc: string;
+    notifyOpenEmailHint: string;
     readNotifyTitle: string;
     readNotifyDesc: string;
+    allowDownloadsTitle: string;
+    allowDownloadsDesc: string;
     checkItemsBeforeSending: string;
     signInToSendBtn: string;
     createFreeAccountBtn: string;
     sealedReadyEyebrow: string;
     sealedReadyTitle: string;
     sealedReadyDesc: (name: string) => string;
+    scheduledEyebrow: string;
+    scheduledTitle: string;
+    scheduledDesc: (name: string, when: string) => string;
+    editingScheduledBanner: (when: string) => string;
+    alreadyDeliveredBanner: string;
     linkCopied: string;
     copyLink: string;
     openLetter: string;
@@ -371,6 +442,7 @@ export interface StudioCopy {
     viewInMemories: string;
     confirmRegionAria: string;
     confirmHeading: string;
+    confirmScheduleHeading: string;
     occasionField: string;
     recipientField: string;
     fromField: string;
@@ -380,9 +452,11 @@ export interface StudioCopy {
     noMusic: string;
     sealingBtn: string;
     confirmSendBtn: string;
+    confirmScheduleBtn: string;
     cancelBtn: string;
     confirmNote: string;
     sealAndSendBtn: string;
+    sealAndScheduleBtn: string;
     previewLabel: (occasion: string) => string;
     unsealPreview: string;
     previewEnvelope: string;
@@ -391,6 +465,17 @@ export interface StudioCopy {
     fallbackBody: string;
     videoMemory: string;
     voiceRecording: string;
+    summaryChecklistTitle: string;
+    statusLabel: string;
+    passcodeSummarySet: string;
+    passcodeSummaryNew: string;
+    passcodeSummaryNone: string;
+    timingImmediate: string;
+    timingScheduled: string;
+    privacyTracked: string;
+    privacyPrivate: string;
+    downloadsAllowed: string;
+    downloadsBlocked: string;
   };
   writingRoom: {
     enter3DRoom: string;
@@ -556,10 +641,21 @@ export interface RecipientCopy {
   openInPlatform: (platform: string) => string;
   spotifyNote: string;
   youtubeNote: string;
+  spotifyPreOpeningPrompt: string;
   answerForClueAria: (idx: number) => string;
   yourReplyForAria: (title: string) => string;
   videoMemory: string;
   voiceRecording: string;
+  photoGalleryHeading: (count: number) => string;
+  tapPhotoToExpand: string;
+  viewPhotoAria: (caption?: string) => string;
+  photoLightboxAria: string;
+  closePhotoAria: string;
+  prevPhotoAria: string;
+  nextPhotoAria: string;
+  downloadMediaBtn: string;
+  downloadMediaAria: (label: string) => string;
+  downloadsDisabledNote: string;
 }
 
 export function getStudioCopy(locale: Locale): StudioCopy {
@@ -637,7 +733,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       skipToMoments: "Laktawan sa Mga Sandali",
       musicHintLabel: "Kailan tumutugtog ang musika?",
       musicHintText:
-        "Hindi nakakaabala sa pagbubukas ng sobre. Tumutugtog lamang kapag pinindot ng tatanggap.",
+        "Tumutugtog bilang background music bago at habang binubuksan ang liham (pindutin kung kailangan ng browser ng tap).",
       stage6Label: "Yugto 6: Mga Interaktibong Sandali",
       stage6Bar: "Opsyonal: magdagdag ng mga keepsake o dumiretso na sa preview.",
       skipToSend: "Laktawan sa Preview at Ipadala",
@@ -666,6 +762,14 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       clearBodyBtn: "I-clear",
       restorePrevWriting: "Nailapat ang preset. Gusto mo bang ibalik ang nauna mong isinulat?",
       restorePrevBtn: "Ibalik ang sulat ko",
+      invalidPresetNotice:
+        "Hindi nahanap ang hiniling na preset. Nagsimula sa default na karanasan—maaari kang pumili muli anumang oras.",
+      invalidOccasionNotice:
+        "Hindi nahanap ang hiniling na okasyon. Nakatakda sa unang okasyon—maaari mong palitan anumang oras.",
+      dismissNoticeBtn: "Isara",
+      mobilePreviewOpenBtn: "I-preview ang Papel",
+      mobilePreviewTitle: "Live na Preview ng Liham",
+      closeMobilePreviewAria: "Isara ang live na preview ng liham",
       presets: {
         ariaLabel: "Paraan ng paggawa at mga handang karanasan",
         eyebrow: "Pumili ng simula",
@@ -696,6 +800,13 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       },
       theme: {
         heading: "Disenyo at Tema",
+        groupOverall: "Pangkalahatang Estilo",
+        groupTypography: "Tipograpiya at Sulat",
+        groupPaperDecor: "Papel at Palamuti",
+        groupEnvelopeSeal: "Sobre at Wax Seal",
+        groupMotion: "Galaw at Kapaligiran",
+        customizedBadge: "Binago",
+        defaultBadge: "Default",
         paperFinish: "Papel",
         accentColor: "Kulay",
         typography: "Sulat",
@@ -900,10 +1011,40 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         addMediaBtn: "Idagdag ang media",
         invalidUrlError: "Maglagay ng wastong HTTPS URL ng media.",
         micUnavailableError:
-          "Hindi available ang mikropono dito. Gumamit ng HTTPS audio link sa itaas.",
+          "Hindi available ang mikropono dito. Maaari kang mag-upload ng audio file.",
         micDeclinedError:
-          "Walang access sa mikropono. Maaaring maglagay ng HTTPS audio link.",
+          "Walang access sa mikropono. Maaari kang mag-upload ng audio file.",
         recordedCaption: "Rekord ng boses (preview)",
+        recordedCaptionClean: "Rekord ng boses",
+        uploadFileBtn: "Mag-upload mula sa device",
+        uploadPhotoBtn: "Mag-upload ng Larawan",
+        uploadVideoBtn: "Mag-upload ng Video",
+        uploadAudioBtn: "Mag-upload ng Audio",
+        supportedFormatsHint:
+          "Larawan: JPG, PNG, WebP (hanggang 5 MB) · Video: MP4, WebM (hanggang 20 MB) · Boses/Audio: WebM, OGG, MP4, MP3, WAV (hanggang 5 MB)",
+        uploadingStatus: (percent) => `Ina-upload... ${percent}%`,
+        voiceUploadingStatus: "Ina-upload ang rekord ng boses...",
+        uploadFailedError:
+          "Nabigo ang pag-upload. Suriin ang koneksyon at subukan muli.",
+        signInToUploadNote:
+          "Mag-sign in upang ligtas na ma-save ang mga in-upload na larawan, video, o boses sa iyong pribadong liham.",
+        retryUploadBtn: "Subukan muli",
+        cancelUploadBtn: "Kanselahin",
+        replaceMediaBtn: "Palitan",
+        replaceMediaAria: (label) => `Palitan ang ${label}`,
+        externalLinkToggle: "O maglagay ng HTTPS link (opsyonal)",
+        privateUploadBadge: "Pribado",
+        pendingUploadBadge: "Hindi pa na-upload",
+        fileTooLargeError: (limitMb) =>
+          `Lumampas ang file sa limitasyong ${limitMb} MB.`,
+        unsupportedFileError:
+          "Hindi sinusuportahang uri ng file. Pumili ng wastong JPG, PNG, WebP, MP4, WebM, OGG, M4A, MP3, o WAV.",
+        maxCountError: (max) =>
+          `Hanggang ${max} media attachment lamang ang puwede sa isang liham.`,
+        deleteMediaAria: (label) => `Burahin ang ${label}`,
+        editCaptionAria: (label) => `Caption para sa ${label}`,
+        storageSummaryNote:
+          "Sine-save ang mga in-upload na larawan, video, at boses nang pribado sa account kapag naka-sign in. Gumagana ang HTTPS links nang hindi nag-a-upload ng file.",
       },
       music: {
         addMusicOptional: "Magdagdag ng Musika (Opsyonal)",
@@ -927,6 +1068,28 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         subtitle: "Magdagdag, mag-edit, o mag-ayos ng mga keepsake.",
         emptyState:
           "Wala pang interaktibong elemento. Maganda pa rin ang liham kahit walang dagdag.",
+        categories: {
+          notes: "Mga Tala at Tanong",
+          reveals: "Pagbubukas at Bulaklak",
+          gifts: "Regalo at Pakikipagsapalaran",
+        },
+        recipientDoesPrefix: "Gagawin ng tatanggap:",
+        categoryDescriptions: {
+          interactive_message:
+            "Isang nakatuping lihim na tala na bubuksan ng tatanggap sa pagpindot.",
+          question:
+            "Magtanong na may mga pagpipilian o espasyo para sa sariling sagot.",
+          scratch_card:
+            "Kukuskusin o pipindutin ng tatanggap ang gintong foil para makita ang mensahe.",
+          flip_card:
+            "Babalingin ng tatanggap ang card mula harap papuntang nakatagong mensahe sa likod.",
+          blooming_flower:
+            "Pipindutin o hahawakan ng tatanggap ang rosas para mamukadkad ang talulot at tala.",
+          gift:
+            "Hihilahin ng tatanggap ang laso para buksan ang sorpresa at opsyonal na link.",
+          treasure_hunt:
+            "Sasagutin ng tatanggap ang sunod-sunod na clue bago makuha ang huling gantimpala.",
+        },
         palette: {
           interactive_message: "Nakatagong Mensahe",
           question: "Tanong",
@@ -1016,7 +1179,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         passcodeLabel: "Proteksyon gamit ang passcode (opsyonal)",
         passcodeHintLabel: "Paano ito gumagana",
         passcodeHintText:
-          "Kailangang ilagay ng tatanggap ang passcode bago mabuksan ang liham.",
+          "Kailangang ilagay ng tatanggap ang passcode (hindi bababa sa 8 karakter) bago mabuksan ang liham.",
         passcodeSetNotice: "May nakatakdang passcode sa liham na ito.",
         removePasscode: "Alisin ang passcode",
         replacePasscodePlaceholder: "Maglagay ng bagong passcode",
@@ -1030,9 +1193,30 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         openAfterLabel: "Buksan simula",
         expireAfterLabel: "Mawawalan ng bisa pagkatapos",
         clearDates: "I-clear ang mga petsa",
-        readNotifyTitle: "I-save ang abiso kapag nabasa",
+        timezoneIndicator: (tz) => `Iyong timezone: ${tz} (naka-save sa UTC)`,
+        utcEquivalentLabel: (utc) => `Oras ng paghahatid sa UTC: ${utc}`,
+        recipientEmailLabel: "Email ng tatanggap para sa abiso (opsyonal)",
+        recipientEmailPlaceholder: "pangalan@halimbawa.com",
+        recipientEmailHint:
+          "Gagamitin lamang para ipadala ang pribadong link kapag dumating ang oras. Hindi isinasama sa mga email sa iyo.",
+        notifyRecipientDeliveryTitle: "I-email ang tatanggap pagdating ng liham",
+        notifyRecipientDeliveryDesc:
+          "Magpapadala ng pribadong link nang hindi ipinapakita ang nilalaman ng liham.",
+        notifySenderDeliveryTitle: "I-email ako kapag naihatid na",
+        notifySenderDeliveryDesc:
+          "Tumanggap ng kumpirmasyon sa email ng iyong account.",
+        notifyFailureTitle: "I-email ako kung mabigo ang nakaiskedyul na paghahatid",
+        notifyFailureDesc:
+          "Abisuhan ang iyong account kung hindi matapos ang paghahatid pagkatapos ng mga pagsubok.",
+        notifyOpenEmailHint:
+          "Itinatala sa Aking mga Alaala at nagpapadala ng email kapag unang binuksan.",
+        readNotifyTitle: "Abisuhan kapag nabasa",
         readNotifyDesc:
-          "Itala sa Aking mga Alaala kapag unang binuksan ng tatanggap.",
+          "Itala sa Aking mga Alaala at magpadala ng email sa account kapag unang binuksan.",
+        allowDownloadsTitle:
+          "Payagan ang tatanggap na mag-download ng media",
+        allowDownloadsDesc:
+          "I-off kung nais mong itago ang mga download button sa larawan, video, at boses.",
         checkItemsBeforeSending: "Pakisuri ang mga ito bago ipadala:",
         signInToSendBtn: "Mag-sign in para ipadala",
         createFreeAccountBtn: "Gumawa ng libreng account",
@@ -1040,6 +1224,14 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         sealedReadyTitle: "Handa na ang pribadong link ng liham",
         sealedReadyDesc: (name) =>
           `Ipadala lamang ang link na ito kay ${name || "iyong tatanggap"}.`,
+        scheduledEyebrow: "Nakaiskedyul na Paghahatid",
+        scheduledTitle: "Selyado at nakaiskedyul na ang iyong liham",
+        scheduledDesc: (name, when) =>
+          `Mananatiling sarado ito hanggang ${when}. Walang aktibong preview o link para kay ${name || "iyong tatanggap"} bago ito maihatid.`,
+        editingScheduledBanner: (when) =>
+          `Inie-edit ang nakaiskedyul na liham (${when}). Maaari mong i-update o i-reschedule dito, o kanselahin sa Aking mga Alaala.`,
+        alreadyDeliveredBanner:
+          "Naihatid na ang liham na ito at hindi na maaaring baguhin.",
         linkCopied: "Nakopya ang link!",
         copyLink: "Kopyahin ang link",
         openLetter: "Buksan ang liham",
@@ -1048,6 +1240,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         viewInMemories: "Tingnan sa Aking mga Alaala",
         confirmRegionAria: "Kumpirmahin ang pagpapadala",
         confirmHeading: "Kumpirmahin ang pagselyo at paggawa ng link?",
+        confirmScheduleHeading: "Kumpirmahin ang pagselyo at pag-iskedyul ng liham?",
         occasionField: "Okasyon:",
         recipientField: "Tatanggap:",
         fromField: "Mula kay:",
@@ -1058,9 +1251,11 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         noMusic: "Walang musika",
         sealingBtn: "Sineselyo...",
         confirmSendBtn: "Kumpirmahin at Ipadala",
+        confirmScheduleBtn: "Kumpirmahin at Iskedyul",
         cancelBtn: "Kanselahin",
         confirmNote: "Hihingi kami ng panghuling kumpirmasyon bago gawin ang link.",
         sealAndSendBtn: "Iselyo at Ipadala",
+        sealAndScheduleBtn: "Iselyo at Iskedyul",
         previewLabel: (occ) => `Preview ng Tatanggap · ${occ}`,
         unsealPreview: "Buksan ang preview",
         previewEnvelope: "I-preview ang sobre",
@@ -1070,6 +1265,17 @@ export function getStudioCopy(locale: Locale): StudioCopy {
         fallbackBody: "Magsulat ng taos-pusong mensahe...",
         videoMemory: "Video ng Alaala",
         voiceRecording: "Rekord ng Boses",
+        summaryChecklistTitle: "Buod Bago Ipadala",
+        statusLabel: "Proteksyon at Iskedyul",
+        passcodeSummarySet: "Naka-on ang passcode",
+        passcodeSummaryNew: "May bagong passcode",
+        passcodeSummaryNone: "Link lamang (walang passcode)",
+        timingImmediate: "Ipapadala agad pagkatapos kumpirmahin",
+        timingScheduled: "Nakaiskedyul na paghahatid",
+        privacyTracked: "Naka-record ang interaksyon",
+        privacyPrivate: "Ganap na pribado (walang tracking)",
+        downloadsAllowed: "Pinapayagan ang download ng media",
+        downloadsBlocked: "Naka-off ang download ng media",
       },
       writingRoom: {
         enter3DRoom: "3D Writing Room",
@@ -1211,7 +1417,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
     skipToMoments: "Skip to Interactive Moments",
     musicHintLabel: "When does music play?",
     musicHintText:
-      "Music stays paused until your recipient opens and interacts with the letter.",
+      "Plays as background music before and while your recipient opens the letter (tapping starts audio if their browser requires it).",
     stage6Label: "Stage 6: Interactive Moments",
     stage6Bar: "Optional: add keepsakes to unlock, or skip to preview.",
     skipToSend: "Skip to Preview & Send",
@@ -1239,6 +1445,14 @@ export function getStudioCopy(locale: Locale): StudioCopy {
     clearBodyBtn: "Clear text",
     restorePrevWriting: "Preset applied. Want your earlier words back?",
     restorePrevBtn: "Restore my words",
+    invalidPresetNotice:
+      "We could not find that requested preset, so we started with our signature experience instead—feel free to switch anytime.",
+    invalidOccasionNotice:
+      "We could not find that requested occasion slug, so we defaulted to the first occasion below.",
+    dismissNoticeBtn: "Dismiss",
+    mobilePreviewOpenBtn: "Preview Sheet",
+    mobilePreviewTitle: "Live Stationery Preview",
+    closeMobilePreviewAria: "Close live stationery preview",
     presets: {
       ariaLabel: "Creation path and experience presets",
       eyebrow: "Starting Point",
@@ -1268,6 +1482,13 @@ export function getStudioCopy(locale: Locale): StudioCopy {
     },
     theme: {
       heading: "Theme & Stationery",
+      groupOverall: "Overall Style",
+      groupTypography: "Typography",
+      groupPaperDecor: "Paper & Decoration",
+      groupEnvelopeSeal: "Envelope & Seal",
+      groupMotion: "Motion & Atmosphere",
+      customizedBadge: "Customized",
+      defaultBadge: "Default",
       paperFinish: "Paper Finish",
       accentColor: "Accent Color",
       typography: "Typography",
@@ -1472,10 +1693,39 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       addMediaBtn: "Add media",
       invalidUrlError: "Enter a valid HTTPS URL (or / path).",
       micUnavailableError:
-        "Microphone unavailable here. Paste an HTTPS audio URL above.",
+        "Microphone unavailable here. You can upload an audio file instead.",
       micDeclinedError:
-        "Microphone access declined. Paste an HTTPS audio URL instead.",
+        "Microphone access declined. You can upload an audio file instead.",
       recordedCaption: "Voice recording (preview)",
+      recordedCaptionClean: "Voice recording",
+      uploadFileBtn: "Upload from device",
+      uploadPhotoBtn: "Upload Photo",
+      uploadVideoBtn: "Upload Video",
+      uploadAudioBtn: "Upload Audio",
+      supportedFormatsHint:
+        "Photos: JPG, PNG, WebP (up to 5 MB) · Video: MP4, WebM (up to 20 MB) · Voice/Audio: WebM, OGG, MP4, MP3, WAV (up to 5 MB)",
+      uploadingStatus: (percent) => `Uploading... ${percent}%`,
+      voiceUploadingStatus: "Uploading voice recording...",
+      uploadFailedError: "Upload failed. Check your connection and retry.",
+      signInToUploadNote:
+        "Sign in to save uploaded photos, videos, and voice notes privately to your letter.",
+      retryUploadBtn: "Retry upload",
+      cancelUploadBtn: "Cancel",
+      replaceMediaBtn: "Replace",
+      replaceMediaAria: (label) => `Replace ${label}`,
+      externalLinkToggle: "Or attach an HTTPS link instead",
+      privateUploadBadge: "Private upload",
+      pendingUploadBadge: "Upload needed",
+      fileTooLargeError: (limitMb) =>
+        `File exceeds the ${limitMb} MB upload limit.`,
+      unsupportedFileError:
+        "Unsupported file format. Please choose JPG, PNG, WebP, MP4, WebM, OGG, M4A, MP3, or WAV.",
+      maxCountError: (max) =>
+        `You can attach up to ${max} media items per letter.`,
+      deleteMediaAria: (label) => `Delete ${label}`,
+      editCaptionAria: (label) => `Caption for ${label}`,
+      storageSummaryNote:
+        "Device uploads save privately to your account storage (sign-in required to send). Direct HTTPS links work without uploading files.",
     },
     music: {
       addMusicOptional: "Add Music (Optional)",
@@ -1499,6 +1749,28 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       subtitle: "Add, customize, or reorder keepsakes.",
       emptyState:
         "No interactive elements added yet. Your letter works cleanly on its own.",
+      categories: {
+        notes: "Notes & Prompts",
+        reveals: "Reveals & Flowers",
+        gifts: "Gifts & Adventures",
+      },
+      recipientDoesPrefix: "What your recipient does:",
+      categoryDescriptions: {
+        interactive_message:
+          "A folded note card your recipient taps to reveal a hidden message.",
+        question:
+          "Ask a prompt with quick-pick choices or space for a personal reply.",
+        scratch_card:
+          "Your recipient rubs or taps away gold foil to uncover a hidden line.",
+        flip_card:
+          "Your recipient flips a double-sided keepsake card from front to back.",
+        blooming_flower:
+          "Your recipient taps or holds a botanical rose until the petals unfold.",
+        gift:
+          "Your recipient pulls a silk ribbon to unwrap a message and optional link.",
+        treasure_hunt:
+          "Your recipient solves sequential clues to unlock a final surprise.",
+      },
       palette: {
         interactive_message: "Interactive Message",
         question: "Question",
@@ -1588,7 +1860,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       passcodeLabel: "Passcode protection (optional)",
       passcodeHintLabel: "How passcode works",
       passcodeHintText:
-        "Recipients must enter this passcode before opening the envelope.",
+        "Recipients must enter this passcode (at least 8 characters) before opening the envelope.",
       passcodeSetNotice: "A passcode is currently set on this letter.",
       removePasscode: "Remove passcode",
       replacePasscodePlaceholder: "Enter new passcode to replace",
@@ -1599,11 +1871,31 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       timingHintLabel: "About timing",
       timingHintText:
         "Scheduled letters stay sealed until your chosen date.",
-      openAfterLabel: "Open available after",
+      openAfterLabel: "Deliver at (local time)",
       expireAfterLabel: "Expire link after",
       clearDates: "Clear dates",
-      readNotifyTitle: "Save read notification",
-      readNotifyDesc: "Record first open inside My Memories.",
+      timezoneIndicator: (tz) => `Local timezone: ${tz} (saved in UTC)`,
+      utcEquivalentLabel: (utc) => `Scheduled UTC instant: ${utc}`,
+      recipientEmailLabel: "Recipient email for delivery alert (optional)",
+      recipientEmailPlaceholder: "recipient@example.com",
+      recipientEmailHint:
+        "Used only to send a private notification link without revealing letter content.",
+      notifyRecipientDeliveryTitle: "Email recipient when delivered",
+      notifyRecipientDeliveryDesc:
+        "Send a private link notice when this letter becomes available.",
+      notifySenderDeliveryTitle: "Email me when delivered",
+      notifySenderDeliveryDesc:
+        "Receive a delivery confirmation at your account email.",
+      notifyFailureTitle: "Email me if scheduled delivery fails",
+      notifyFailureDesc:
+        "Alert your account email if scheduled delivery cannot complete after retries.",
+      notifyOpenEmailHint:
+        "Records first open inside My Memories and emails your account when configured.",
+      readNotifyTitle: "Notify when opened",
+      readNotifyDesc: "Record first open inside My Memories and email my account.",
+      allowDownloadsTitle: "Allow recipient to download media",
+      allowDownloadsDesc:
+        "Turn off to disable download actions on photos, videos, and voice recordings.",
       checkItemsBeforeSending: "Please check these items before sending:",
       signInToSendBtn: "Sign in to send",
       createFreeAccountBtn: "Create free account",
@@ -1611,6 +1903,14 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       sealedReadyTitle: "Your private letter link is ready",
       sealedReadyDesc: (name) =>
         `Share this link only with ${name || "your recipient"}.`,
+      scheduledEyebrow: "Scheduled for Delivery",
+      scheduledTitle: "Your letter is sealed & scheduled",
+      scheduledDesc: (name, when) =>
+        `This letter remains locked until ${when}. No content, media, or link opens for ${name || "your recipient"} before delivery completes.`,
+      editingScheduledBanner: (when) =>
+        `Editing a scheduled delivery (${when}). Save updates below or cancel from My Memories.`,
+      alreadyDeliveredBanner:
+        "This letter has already been delivered and can no longer be edited.",
       linkCopied: "Link copied!",
       copyLink: "Copy private link",
       openLetter: "Open letter",
@@ -1619,6 +1919,7 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       viewInMemories: "View in My Memories",
       confirmRegionAria: "Confirm sending letter",
       confirmHeading: "Confirm sealing & creating your private link?",
+      confirmScheduleHeading: "Confirm sealing & scheduling this letter?",
       occasionField: "Occasion:",
       recipientField: "Recipient:",
       fromField: "From:",
@@ -1629,10 +1930,12 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       noMusic: "No music",
       sealingBtn: "Sealing letter...",
       confirmSendBtn: "Confirm & Send Letter",
+      confirmScheduleBtn: "Confirm & Schedule Letter",
       cancelBtn: "Cancel",
       confirmNote:
         "You will confirm once more before your private link is created.",
       sealAndSendBtn: "Seal & Send Letter",
+      sealAndScheduleBtn: "Seal & Schedule",
       previewLabel: (occ) => `Recipient Preview · ${occ}`,
       unsealPreview: "Unseal preview",
       previewEnvelope: "Preview sealed envelope",
@@ -1642,6 +1945,17 @@ export function getStudioCopy(locale: Locale): StudioCopy {
       fallbackBody: "Write something heartfelt...",
       videoMemory: "Video Memory",
       voiceRecording: "Voice Recording",
+      summaryChecklistTitle: "Pre-Send Summary",
+      statusLabel: "Security & Timing",
+      passcodeSummarySet: "Existing passcode active",
+      passcodeSummaryNew: "New passcode set",
+      passcodeSummaryNone: "Link-only (no passcode)",
+      timingImmediate: "Immediate delivery on confirm",
+      timingScheduled: "Scheduled delivery",
+      privacyTracked: "Interactions tracked privately",
+      privacyPrivate: "Private read (no tracking)",
+      downloadsAllowed: "Media downloads allowed",
+      downloadsBlocked: "Media downloads disabled",
     },
     writingRoom: {
       enter3DRoom: "3D Writing Room",
@@ -2001,10 +2315,23 @@ export function getRecipientCopy(locale: Locale): RecipientCopy {
       openInPlatform: (p) => `Buksan sa ${p}`,
       spotifyNote: "Gamit ang opisyal na Spotify player.",
       youtubeNote: "Gamit ang opisyal na privacy-enhanced player ng YouTube.",
+      spotifyPreOpeningPrompt: "Pindutin ang play para sa background music bago buksan",
       answerForClueAria: (idx) => `Sagot sa pahiwatig ${idx}`,
       yourReplyForAria: (title) => `Iyong sagot para sa ${title}`,
       videoMemory: "Video ng Alaala",
       voiceRecording: "Rekord ng Boses",
+      photoGalleryHeading: (count) => `Mga Larawan (${count})`,
+      tapPhotoToExpand: "Pindutin ang larawan para tingnan nang buo",
+      viewPhotoAria: (caption) =>
+        caption ? `Tingnan ang larawan: ${caption}` : "Tingnan nang buo ang larawan",
+      photoLightboxAria: "Buong view ng larawan",
+      closePhotoAria: "Isara ang buong larawan",
+      prevPhotoAria: "Nakaraang larawan",
+      nextPhotoAria: "Susunod na larawan",
+      downloadMediaBtn: "I-download",
+      downloadMediaAria: (label) => `I-download ang ${label}`,
+      downloadsDisabledNote:
+        "Naka-off ang pag-download ng media para sa liham na ito.",
     };
   }
 
@@ -2076,9 +2403,21 @@ export function getRecipientCopy(locale: Locale): RecipientCopy {
     openInPlatform: (p) => `Open in ${p}`,
     spotifyNote: "Uses Spotify’s official embedded player.",
     youtubeNote: "Uses YouTube’s official privacy-enhanced player.",
+    spotifyPreOpeningPrompt: "Tap play for background music before opening",
     answerForClueAria: (idx) => `Answer for clue ${idx}`,
     yourReplyForAria: (title) => `Your reply for ${title}`,
     videoMemory: "Video Memory",
     voiceRecording: "Voice Recording",
+    photoGalleryHeading: (count) => `Photo Gallery (${count})`,
+    tapPhotoToExpand: "Tap any photo to view fullscreen",
+    viewPhotoAria: (caption) =>
+      caption ? `View photo: ${caption}` : "View photo fullscreen",
+    photoLightboxAria: "Fullscreen photo viewer",
+    closePhotoAria: "Close fullscreen photo",
+    prevPhotoAria: "Previous photo",
+    nextPhotoAria: "Next photo",
+    downloadMediaBtn: "Download",
+    downloadMediaAria: (label) => `Download ${label}`,
+    downloadsDisabledNote: "Downloads are disabled by the sender for this letter.",
   };
 }

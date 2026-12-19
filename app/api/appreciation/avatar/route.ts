@@ -1,8 +1,17 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
-  isSameOriginRequest,
+  isOwnedSupporterAvatarPath,
   mapSupporterProfileRow,
   resolveSupporterProfileAccess,
   SUPPORTER_AVATAR_BUCKET,
@@ -10,11 +19,25 @@ import {
 } from "@/lib/support/appreciation-server";
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json(
-      { error: "Cross-origin upload rejected." },
-      { status: 403 }
-    );
+  const csrf = verifySameOriginAndJsonRequest(request, { allowMultipart: true });
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "appreciation_avatar_ip",
+      keyParts: [clientIp],
+      limit: 15,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many portrait photo changes recently. Please try again later.",
+    });
   }
 
   let formData: FormData;
@@ -85,13 +108,6 @@ export async function POST(request: Request) {
     );
   }
 
-  if (access.avatarImagePath && access.avatarImagePath !== objectPath) {
-    await admin.storage
-      .from(SUPPORTER_AVATAR_BUCKET)
-      .remove([access.avatarImagePath])
-      .catch(() => {});
-  }
-
   const { data: updated, error: updateError } = await admin
     .from("supporter_profiles")
     .update({
@@ -106,10 +122,30 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (updateError || !updated) {
+    await admin.storage
+      .from(SUPPORTER_AVATAR_BUCKET)
+      .remove([objectPath])
+      .catch(() => {});
+
     return NextResponse.json(
       { error: "Uploaded photo could not be linked to your supporter profile." },
       { status: 500 }
     );
+  }
+
+  if (
+    access.avatarImagePath &&
+    access.avatarImagePath !== objectPath &&
+    isOwnedSupporterAvatarPath({
+      path: access.avatarImagePath,
+      profileId: access.profile.id,
+      userId: access.userId,
+    })
+  ) {
+    await admin.storage
+      .from(SUPPORTER_AVATAR_BUCKET)
+      .remove([access.avatarImagePath])
+      .catch(() => {});
   }
 
   const tokenParam =
@@ -128,11 +164,27 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json(
-      { error: "Cross-origin photo removal rejected." },
-      { status: 403 }
-    );
+  const csrf = verifySameOriginAndJsonRequest(request, {
+    allowEmptyBodyWithoutContentType: true,
+  });
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "appreciation_avatar_ip",
+      keyParts: [clientIp],
+      limit: 15,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many portrait photo changes recently. Please try again later.",
+    });
   }
 
   let explicitToken: unknown;
@@ -163,13 +215,6 @@ export async function DELETE(request: Request) {
     );
   }
 
-  if (access.avatarImagePath) {
-    await admin.storage
-      .from(SUPPORTER_AVATAR_BUCKET)
-      .remove([access.avatarImagePath])
-      .catch(() => {});
-  }
-
   const { data: updated, error } = await admin
     .from("supporter_profiles")
     .update({
@@ -190,6 +235,20 @@ export async function DELETE(request: Request) {
       { error: "Unable to remove portrait photo right now." },
       { status: 500 }
     );
+  }
+
+  if (
+    access.avatarImagePath &&
+    isOwnedSupporterAvatarPath({
+      path: access.avatarImagePath,
+      profileId: access.profile.id,
+      userId: access.userId,
+    })
+  ) {
+    await admin.storage
+      .from(SUPPORTER_AVATAR_BUCKET)
+      .remove([access.avatarImagePath])
+      .catch(() => {});
   }
 
   const tokenParam =

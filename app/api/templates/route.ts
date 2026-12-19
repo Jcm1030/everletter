@@ -7,7 +7,16 @@ import {
   sanitizePlainText,
   sanitizeThemeConfig,
 } from "@/lib/experiences/validation";
+import {
+  extractReferencedManagedMediaIds,
+  verifyOwnedMediaIds,
+} from "@/lib/letters/media";
 import { parseMusicLink } from "@/lib/music/links";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const UUID_PATTERN =
@@ -110,6 +119,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -147,6 +161,19 @@ export async function POST(request: Request) {
     }
 
     const input = parsed.data;
+    const referencedIds = extractReferencedManagedMediaIds(input.mediaItems);
+    if (referencedIds.length > 0) {
+      const mediaClient = getSupabaseAdminClient() ?? supabase;
+      const ownership = await verifyOwnedMediaIds(
+        mediaClient,
+        user.id,
+        referencedIds
+      );
+      if (!ownership.valid) {
+        return NextResponse.json({ error: ownership.error }, { status: 403 });
+      }
+    }
+
     const { data, error } = await supabase
       .from("personal_templates")
       .insert({
@@ -192,6 +219,13 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const csrf = verifySameOriginAndJsonRequest(request, {
+    allowEmptyBodyWithoutContentType: true,
+  });
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
   if (!id || !UUID_PATTERN.test(id)) {

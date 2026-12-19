@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, Mic, RotateCcw, Sparkles, Video, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Heart,
+  Maximize2,
+  Mic,
+  RotateCcw,
+  Sparkles,
+  Video,
+  X,
+} from "lucide-react";
 import { LanguageToggle, useLocale } from "@/components/i18n/locale-provider";
 import { EnvelopeOpeningAnimation } from "@/components/artifact/envelope-opening-animation";
 import { LetterContent } from "@/components/artifact/letter-content";
@@ -24,6 +35,10 @@ import {
 } from "@/lib/experiences/types";
 import { isSafeStudioMediaUrl } from "@/lib/experiences/validation";
 import { getRecipientCopy } from "@/lib/i18n-copy";
+import {
+  buildManagedMediaUrl,
+  extractManagedMediaIdFromUrl,
+} from "@/lib/letters/media-config";
 import {
   sanitizeLetterReturnPath,
   type LetterPresentation,
@@ -84,9 +99,12 @@ export function CinematicLetterExperience({
   );
   const [isReplay, setIsReplay] = useState(false);
   const [replayCounter, setReplayCounter] = useState(0);
-  const [hasUserInteracted, setHasUserInteracted] = useState(false);
+  const [gestureSignal, setGestureSignal] = useState(0);
   const [completedInteractivesBeforeOpening, setCompletedInteractivesBeforeOpening] =
     useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const recordedOpenRef = useRef(false);
 
   const allInteractiveElements = letter.interactiveElements ?? [];
@@ -107,11 +125,16 @@ export function CinematicLetterExperience({
       interactionKind: string;
       responseText?: string;
     }) => {
-      if (!letter.trackInteractions) {
+      const isOpenNotifyOnly =
+        payload.interactionKind === "letter_opened" && Boolean(letter.notifyOnOpen);
+
+      if (!letter.trackInteractions && !isOpenNotifyOnly) {
         return;
       }
 
-      onRecordInteraction?.(payload);
+      if (letter.trackInteractions) {
+        onRecordInteraction?.(payload);
+      }
 
       if (!letter.shareToken || typeof fetch !== "function") {
         return;
@@ -132,7 +155,12 @@ export function CinematicLetterExperience({
         // Never interrupt recipient reading on background analytics errors
       });
     },
-    [letter.shareToken, letter.trackInteractions, onRecordInteraction]
+    [
+      letter.notifyOnOpen,
+      letter.shareToken,
+      letter.trackInteractions,
+      onRecordInteraction,
+    ]
   );
 
   const markOpened = useCallback(() => {
@@ -221,7 +249,10 @@ export function CinematicLetterExperience({
         1250
       );
     } else if (stage === "arrival") {
-      timer = setTimeout(() => setStage("opening"), 1650);
+      // Spotify embeds require an inside-iframe tap before opening, so let the recipient start it before unsealing
+      if (letter.music?.provider !== "spotify") {
+        timer = setTimeout(() => setStage("opening"), 1650);
+      }
     } else if (stage === "opening") {
       timer = setTimeout(() => setStage("emergence"), 1350);
     } else if (stage === "emergence") {
@@ -236,7 +267,7 @@ export function CinematicLetterExperience({
         clearTimeout(timer);
       }
     };
-  }, [hasInteractives, markOpened, reducedMotion, stage]);
+  }, [hasInteractives, letter.music?.provider, markOpened, reducedMotion, stage]);
 
   // Lock page scrolling during the non-scrollable intro and envelope animation stages
   useEffect(() => {
@@ -253,23 +284,23 @@ export function CinematicLetterExperience({
   }, [stage]);
 
   const handleTouchRecognized = useCallback(() => {
-    setHasUserInteracted(true);
+    setGestureSignal((prev) => prev + 1);
   }, []);
 
   const handleProceedToEnvelope = useCallback(() => {
-    setHasUserInteracted(true);
+    setGestureSignal((prev) => prev + 1);
     setCompletedInteractivesBeforeOpening(true);
     setStage("arrival");
   }, []);
 
   const handleSkipOpening = useCallback(() => {
-    setHasUserInteracted(true);
+    setGestureSignal((prev) => prev + 1);
     setStage("revealed");
     markOpened();
   }, [markOpened]);
 
   const handleSealTrigger = useCallback(() => {
-    setHasUserInteracted(true);
+    setGestureSignal((prev) => prev + 1);
     if (stage === "arrival") {
       setStage("opening");
     }
@@ -287,22 +318,95 @@ export function CinematicLetterExperience({
     if (reducedMotion || animationDisabledByTheme) {
       return;
     }
-    setHasUserInteracted(false);
+    setGestureSignal(0);
     setCompletedInteractivesBeforeOpening(false);
     setReplayCounter((prev) => prev + 1);
     setIsReplay(true);
     setStage("intro");
   }, [animationDisabledByTheme, reducedMotion]);
 
+  const allowDownloads = letter.allowMediaDownloads !== false;
+
+  const combinedMediaRaw = [
+    ...(letter.photos ?? []).map((photo) => ({
+      id: photo.id,
+      kind: "photo" as const,
+      url: photo.url,
+      caption: photo.caption,
+      fileName: undefined as string | undefined,
+      mediaId: extractManagedMediaIdFromUrl(photo.url) ?? undefined,
+    })),
+    ...(letter.mediaItems ?? []),
+  ].filter((item) => isSafeStudioMediaUrl(item.url, true));
+
+  const seenMediaKeys = new Set<string>();
+  const combinedMedia = combinedMediaRaw.filter((item) => {
+    const key = `${item.kind}:${item.mediaId ?? extractManagedMediaIdFromUrl(item.url) ?? item.url}`;
+    if (seenMediaKeys.has(key)) return false;
+    seenMediaKeys.add(key);
+    return true;
+  });
+
+  const photos = combinedMedia.filter((item) => item.kind === "photo");
+  const videos = combinedMedia.filter((item) => item.kind === "video");
+  const audios = combinedMedia.filter((item) => item.kind === "audio");
+
+  const getDownloadHref = (item: { url: string; mediaId?: string }) => {
+    const managedId = item.mediaId ?? extractManagedMediaIdFromUrl(item.url);
+    if (managedId) {
+      return buildManagedMediaUrl(managedId, {
+        shareToken: letter.shareToken,
+        download: true,
+      });
+    }
+    return item.url;
+  };
+
+  const closeLightbox = useCallback(() => {
+    setLightboxIndex(null);
+    window.requestAnimationFrame(() => {
+      lightboxTriggerRef.current?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (lightboxIndex !== null) {
+      lightboxCloseBtnRef.current?.focus();
+    }
+  }, [lightboxIndex]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (lightboxIndex !== null) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeLightbox();
+          return;
+        }
+        if (event.key === "ArrowLeft" && photos.length > 1) {
+          event.preventDefault();
+          setLightboxIndex((prev) =>
+            prev === null ? null : (prev - 1 + photos.length) % photos.length
+          );
+          return;
+        }
+        if (event.key === "ArrowRight" && photos.length > 1) {
+          event.preventDefault();
+          setLightboxIndex((prev) =>
+            prev === null ? null : (prev + 1) % photos.length
+          );
+          return;
+        }
+        return;
+      }
+
       if (event.key === "Escape") {
         handleClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleClose]);
+  }, [closeLightbox, handleClose, lightboxIndex, photos.length]);
 
   const sheetStyle = resolveLetterSheetStyle(resolvedTheme);
   const paperStyle =
@@ -315,20 +419,8 @@ export function CinematicLetterExperience({
     stage === "arrival" || stage === "opening" || stage === "emergence";
   const isScrollableStage = isRevealed || isInteractivesStage;
   const isStarryIntro = resolvedTheme.backgroundStyle === "starry-dusk";
-
-  const combinedMedia = [
-    ...(letter.photos ?? []).map((photo) => ({
-      id: photo.id,
-      kind: "photo" as const,
-      url: photo.url,
-      caption: photo.caption,
-    })),
-    ...(letter.mediaItems ?? []),
-  ].filter((item) => isSafeStudioMediaUrl(item.url, true));
-
-  const photos = combinedMedia.filter((item) => item.kind === "photo");
-  const videos = combinedMedia.filter((item) => item.kind === "video");
-  const audios = combinedMedia.filter((item) => item.kind === "audio");
+  const activeLightboxPhoto =
+    lightboxIndex !== null ? photos[lightboxIndex] ?? null : null;
 
   return (
     <div
@@ -530,33 +622,88 @@ export function CinematicLetterExperience({
               asHeading="h1"
             />
 
-              {/* Photos */}
+              {/* Photo Gallery with Fullscreen Lightbox */}
               {photos.length > 0 && (
-                <div className="mt-8 grid gap-5 sm:grid-cols-2">
-                  {photos.map((photo) => (
-                    <figure
-                      key={photo.id}
-                      className={`overflow-hidden rounded-2xl border p-2.5 shadow-sm ${
-                        paperStyle.isDark
-                          ? "border-[#dec49a]/30 bg-[#252a40]"
-                          : "border-[#c8a26b]/35 bg-[#fcf8f3]"
-                      }`}
+                <div className="mt-8 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p
+                      className="text-xs font-semibold uppercase tracking-[0.16em]"
+                      style={{ color: paperStyle.muted }}
                     >
-                      <img
-                        src={photo.url}
-                        alt={photo.caption || "Attached letter keepsake photo"}
-                        className="h-52 w-full rounded-xl object-cover"
-                      />
-                      {photo.caption && (
-                        <figcaption
-                          className="mt-2 px-1 text-center font-display text-base italic"
-                          style={{ color: paperStyle.muted }}
+                      {copy.photoGalleryHeading(photos.length)}
+                    </p>
+                    <p
+                      className="text-[11px]"
+                      style={{ color: paperStyle.muted }}
+                    >
+                      {copy.tapPhotoToExpand}
+                    </p>
+                  </div>
+
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    {photos.map((photo, idx) => (
+                      <figure
+                        key={photo.id}
+                        className={`overflow-hidden rounded-2xl border p-2.5 shadow-sm ${
+                          paperStyle.isDark
+                            ? "border-[#dec49a]/30 bg-[#252a40]"
+                            : "border-[#c8a26b]/35 bg-[#fcf8f3]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            lightboxTriggerRef.current = e.currentTarget;
+                            setLightboxIndex(idx);
+                          }}
+                          aria-label={copy.viewPhotoAria(photo.caption)}
+                          className="group relative block w-full overflow-hidden rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
                         >
-                          {photo.caption}
-                        </figcaption>
-                      )}
-                    </figure>
-                  ))}
+                          <img
+                            src={photo.url}
+                            alt={photo.caption || "Attached letter keepsake photo"}
+                            draggable={allowDownloads}
+                            onContextMenu={
+                              allowDownloads
+                                ? undefined
+                                : (e) => e.preventDefault()
+                            }
+                            className="h-52 w-full rounded-xl object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white opacity-85 transition-opacity group-hover:opacity-100"
+                          >
+                            <Maximize2 className="h-3.5 w-3.5" />
+                          </span>
+                        </button>
+
+                        {(photo.caption || allowDownloads) && (
+                          <figcaption
+                            className="mt-2 flex items-center justify-between gap-2 px-1"
+                            style={{ color: paperStyle.muted }}
+                          >
+                            <span className="truncate font-display text-base italic">
+                              {photo.caption ?? ""}
+                            </span>
+                            {allowDownloads && (
+                              <a
+                                href={getDownloadHref(photo)}
+                                download={photo.fileName || "keepsake-photo"}
+                                aria-label={copy.downloadMediaAria(
+                                  photo.caption || "photo"
+                                )}
+                                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-[#c8a26b]/40 px-3 py-1.5 text-[11px] font-semibold not-italic hover:opacity-80"
+                              >
+                                <Download className="h-3 w-3" aria-hidden="true" />
+                                <span>{copy.downloadMediaBtn}</span>
+                              </a>
+                            )}
+                          </figcaption>
+                        )}
+                      </figure>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -572,15 +719,38 @@ export function CinematicLetterExperience({
                           : "border-[#c8a26b]/35 bg-[#fcf8f3]"
                       }`}
                     >
-                      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] opacity-80">
-                        <Video className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{videoItem.caption || copy.videoMemory}</span>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] opacity-80">
+                          <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            {videoItem.caption || copy.videoMemory}
+                          </span>
+                        </div>
+                        {allowDownloads && (
+                          <a
+                            href={getDownloadHref(videoItem)}
+                            download={videoItem.fileName || "keepsake-video"}
+                            aria-label={copy.downloadMediaAria(
+                              videoItem.caption || copy.videoMemory
+                            )}
+                            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-[#c8a26b]/40 px-3 py-1.5 text-[11px] font-semibold hover:opacity-80"
+                          >
+                            <Download className="h-3 w-3" aria-hidden="true" />
+                            <span>{copy.downloadMediaBtn}</span>
+                          </a>
+                        )}
                       </div>
                       <video
                         controls
+                        controlsList={allowDownloads ? undefined : "nodownload"}
                         playsInline
                         preload="metadata"
                         src={videoItem.url}
+                        onContextMenu={
+                          allowDownloads
+                            ? undefined
+                            : (e) => e.preventDefault()
+                        }
                         className="max-h-80 w-full rounded-xl bg-black/80"
                       />
                     </figure>
@@ -600,20 +770,53 @@ export function CinematicLetterExperience({
                           : "border-[#c8a26b]/35 bg-[#f6efe6]/85"
                       }`}
                     >
-                      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em]">
-                        <Mic className="h-3.5 w-3.5 text-[#9b3b54]" aria-hidden="true" />
-                        <span>{audioItem.caption || copy.voiceRecording}</span>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em]">
+                          <Mic className="h-3.5 w-3.5 shrink-0 text-[#9b3b54]" aria-hidden="true" />
+                          <span className="truncate">
+                            {audioItem.caption || copy.voiceRecording}
+                          </span>
+                        </div>
+                        {allowDownloads && (
+                          <a
+                            href={getDownloadHref(audioItem)}
+                            download={audioItem.fileName || "voice-recording"}
+                            aria-label={copy.downloadMediaAria(
+                              audioItem.caption || copy.voiceRecording
+                            )}
+                            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-[#c8a26b]/40 px-3 py-1.5 text-[11px] font-semibold hover:opacity-80"
+                          >
+                            <Download className="h-3 w-3" aria-hidden="true" />
+                            <span>{copy.downloadMediaBtn}</span>
+                          </a>
+                        )}
                       </div>
                       <audio
                         controls
+                        controlsList={allowDownloads ? undefined : "nodownload"}
                         preload="metadata"
                         src={audioItem.url}
+                        onContextMenu={
+                          allowDownloads
+                            ? undefined
+                            : (e) => e.preventDefault()
+                        }
                         className="w-full"
                       />
                     </div>
                   ))}
                 </div>
               )}
+
+              {!allowDownloads &&
+                (photos.length > 0 || videos.length > 0 || audios.length > 0) && (
+                  <p
+                    className="mt-3 text-center text-[11px]"
+                    style={{ color: paperStyle.muted }}
+                  >
+                    {copy.downloadsDisabledNote}
+                  </p>
+                )}
 
               {insideLetterElements.length > 0 && (
                 <InteractiveElementsRenderer
@@ -634,14 +837,23 @@ export function CinematicLetterExperience({
           </LetterPaper>
         )}
 
-        {/* Soundtrack: compact button during pre-opening & envelope, expanding smoothly once revealed */}
-        {letter.music && (isInteractivesStage || isEnvelopeVisible || isRevealed) && (
-          <div className={isRevealed ? "mt-6 w-full" : "mt-4 flex justify-center"}>
+        {/* Soundtrack: mounted from intro through opening and reveal so background music never interrupts */}
+        {letter.music && (
+          <div
+            className={
+              isRevealed
+                ? "mt-6 w-full"
+                : stage === "intro"
+                  ? "mt-6 flex justify-center"
+                  : "mt-4 flex justify-center"
+            }
+          >
             <LetterMusicPlayer
               key={`letter-music-${replayCounter}`}
               music={letter.music}
               variant={isRevealed ? "card" : "envelope-button"}
-              allowAutoplayOnMount={hasUserInteracted}
+              allowAutoplayOnMount
+              userGestureSignal={gestureSignal}
               onUserInteract={handleTouchRecognized}
             />
           </div>
@@ -671,6 +883,103 @@ export function CinematicLetterExperience({
           </div>
         )}
       </main>
+
+      {/* Fullscreen Photo Gallery Lightbox */}
+      {activeLightboxPhoto && lightboxIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={copy.photoLightboxAria}
+          onClick={closeLightbox}
+          className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-black/92 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex w-full max-w-4xl flex-col items-center gap-3"
+          >
+            <div className="flex w-full items-center justify-between gap-2 text-white">
+              <span className="text-xs font-semibold tracking-[0.14em] uppercase opacity-85 tabular-nums">
+                {photos.length > 1
+                  ? `${lightboxIndex + 1} / ${photos.length}`
+                  : activeLightboxPhoto.caption || ""}
+              </span>
+              <div className="flex items-center gap-2">
+                {allowDownloads && (
+                  <a
+                    href={getDownloadHref(activeLightboxPhoto)}
+                    download={activeLightboxPhoto.fileName || "keepsake-photo"}
+                    aria-label={copy.downloadMediaAria(
+                      activeLightboxPhoto.caption || "photo"
+                    )}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{copy.downloadMediaBtn}</span>
+                  </a>
+                )}
+                <button
+                  ref={lightboxCloseBtnRef}
+                  type="button"
+                  onClick={closeLightbox}
+                  aria-label={copy.closePhotoAria}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/30 bg-white/10 text-white hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative flex w-full items-center justify-center">
+              {photos.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex - 1 + photos.length) % photos.length
+                    )
+                  }
+                  aria-label={copy.prevPhotoAria}
+                  className="absolute left-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white hover:bg-black/80"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+              )}
+
+              <img
+                src={activeLightboxPhoto.url}
+                alt={
+                  activeLightboxPhoto.caption ||
+                  "Attached letter keepsake photo"
+                }
+                draggable={allowDownloads}
+                onContextMenu={
+                  allowDownloads ? undefined : (e) => e.preventDefault()
+                }
+                className="max-h-[75dvh] max-w-full rounded-2xl object-contain shadow-2xl"
+              />
+
+              {photos.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex + 1) % photos.length)
+                  }
+                  aria-label={copy.nextPhotoAria}
+                  className="absolute right-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white hover:bg-black/80"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {activeLightboxPhoto.caption && (
+              <p className="font-display text-center text-lg italic text-white/90">
+                {activeLightboxPhoto.caption}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

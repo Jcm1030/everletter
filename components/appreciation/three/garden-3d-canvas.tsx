@@ -99,6 +99,7 @@ export function Garden3DCanvas({
 
   const syncPortraitsRef = useRef<(() => void) | null>(null);
   const updateCameraGoalRef = useRef<(() => void) | null>(null);
+  const requestRenderRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -156,8 +157,10 @@ export function Garden3DCanvas({
       0.1,
       60
     );
+    const initialNarrowBoost =
+      camera.aspect < 0.85 ? Math.min(1.6, (0.85 - camera.aspect) * 2.5) : 0;
     // Start gently angled facing the Garden pathway & Appreciation Wall
-    camera.position.set(0.4, 2.05, 5.2);
+    camera.position.set(0.4, 2.05, 5.2 + initialNarrowBoost);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 1.48, -2.55);
@@ -169,7 +172,7 @@ export function Garden3DCanvas({
     controls.minAzimuthAngle = -Math.PI / 2.6;
     controls.maxAzimuthAngle = Math.PI / 2.6;
     controls.minDistance = 1.65;
-    controls.maxDistance = 9.5;
+    controls.maxDistance = 10.2;
     controls.update();
 
     // Warm sunlit garden lighting (strictly <= 1 shadow-casting light)
@@ -208,6 +211,22 @@ export function Garden3DCanvas({
     });
 
     let disposed = false;
+    let contextLost = false;
+    let isVisible = !document.hidden;
+    let rafId = 0;
+    let singleRenderRafId = 0;
+    let timerId = 0;
+
+    const scheduleSingleRender = () => {
+      if (disposed || !isVisible || contextLost || singleRenderRafId) return;
+      singleRenderRafId = window.requestAnimationFrame(() => {
+        singleRenderRafId = 0;
+        if (disposed || !isVisible || contextLost) return;
+        controls.update();
+        renderer.render(scene, camera);
+      });
+    };
+    requestRenderRef.current = scheduleSingleRender;
 
     const loadPortraitPhoto = (
       portrait: AppreciationPublicPortrait,
@@ -220,6 +239,7 @@ export function Garden3DCanvas({
         if (disposed) return;
         paintPortraitCanvas(entry.portraitCanvas, portrait, img);
         entry.portraitTexture.needsUpdate = true;
+        scheduleSingleRender();
       };
       img.src = portrait.avatarImageUrl;
     };
@@ -255,18 +275,25 @@ export function Garden3DCanvas({
         rig.interactiveMeshes.push(entry.hitMesh);
         loadPortraitPhoto(portrait, entry);
       });
+      scheduleSingleRender();
     };
 
     syncPortraitsRef.current = rebuildPortraits;
 
     // Camera transition state
     let cameraTransitionActive = false;
-    const desiredCamPos = new THREE.Vector3(0.4, 2.05, 5.2);
+    const desiredCamPos = new THREE.Vector3(
+      0.4,
+      2.05,
+      5.2 + initialNarrowBoost
+    );
     const desiredTarget = new THREE.Vector3(0, 1.48, -2.55);
 
     const updateCameraGoal = () => {
       const { selectedPortraitId: selId, cameraMode: mode, reducedMotion: rm } =
         stateRef.current;
+      const narrowBoost =
+        camera.aspect < 0.85 ? Math.min(1.6, (0.85 - camera.aspect) * 2.5) : 0;
 
       if (selId) {
         const targetEntry = rig.portraitEntries.find((e) => e.id === selId);
@@ -280,25 +307,27 @@ export function Garden3DCanvas({
           desiredTarget.copy(targetEntry.basePosition);
           desiredCamPos
             .copy(targetEntry.basePosition)
-            .addScaledVector(_forwardVec, 1.85);
+            .addScaledVector(_forwardVec, 1.85 + narrowBoost * 0.45);
           desiredCamPos.y = Math.max(0.95, targetEntry.basePosition.y + 0.08);
           if (rm || isSoftwareGl) {
             camera.position.copy(desiredCamPos);
             controls.target.copy(desiredTarget);
             controls.update();
             cameraTransitionActive = false;
+            scheduleSingleRender();
           } else {
             cameraTransitionActive = true;
+            startLoop();
           }
           return;
         }
       }
 
       if (mode === "wall") {
-        desiredCamPos.set(0, 1.62, 1.9);
+        desiredCamPos.set(0, 1.62, 1.9 + narrowBoost * 1.15);
         desiredTarget.set(0, 1.5, -2.9);
       } else {
-        desiredCamPos.set(0.35, 2.05, 5.2);
+        desiredCamPos.set(0.35, 2.05, 5.2 + narrowBoost);
         desiredTarget.set(0, 1.48, -2.55);
       }
 
@@ -307,8 +336,10 @@ export function Garden3DCanvas({
         controls.target.copy(desiredTarget);
         controls.update();
         cameraTransitionActive = false;
+        scheduleSingleRender();
       } else {
         cameraTransitionActive = true;
+        startLoop();
       }
     };
 
@@ -317,7 +348,13 @@ export function Garden3DCanvas({
     const handleControlsStart = () => {
       cameraTransitionActive = false;
     };
+    const handleControlsChange = () => {
+      if (stateRef.current.reducedMotion) {
+        scheduleSingleRender();
+      }
+    };
     controls.addEventListener("start", handleControlsStart);
+    controls.addEventListener("change", handleControlsChange);
 
     // Pointer picking on portrait frames
     const raycaster = new THREE.Raycaster();
@@ -383,25 +420,24 @@ export function Garden3DCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      updateCameraGoal();
+      scheduleSingleRender();
     };
     window.addEventListener("resize", handleResize);
 
-    let contextLost = false;
     const handleContextLost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
     };
     const handleContextRestored = () => {
       contextLost = false;
+      scheduleSingleRender();
     };
     domEl.addEventListener("webglcontextlost", handleContextLost);
     domEl.addEventListener("webglcontextrestored", handleContextRestored);
 
-    let rafId = 0;
-    let timerId = 0;
     let lastTimeMs = performance.now();
     let elapsedSec = 0;
-    let isVisible = !document.hidden;
 
     const afterSoftwareDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -427,6 +463,7 @@ export function Garden3DCanvas({
     };
 
     const stepFrame = (nowMs: number) => {
+      rafId = 0;
       if (disposed || !isVisible || contextLost) return;
 
       const rawDt = (nowMs - lastTimeMs) / 1000;
@@ -553,9 +590,14 @@ export function Garden3DCanvas({
       controls.update();
       renderer.render(scene, camera);
 
+      // Pause continuous loop when reducedMotion is enabled and no glide is running
+      if (s.reducedMotion && !cameraTransitionActive) {
+        return;
+      }
+
       if (isSoftwareGl) {
         afterSoftwareDraw(() => {
-          if (!disposed && isVisible) {
+          if (!disposed && isVisible && !(stateRef.current.reducedMotion && !cameraTransitionActive)) {
             rafId = window.requestAnimationFrame(stepFrame);
           }
         });
@@ -564,30 +606,41 @@ export function Garden3DCanvas({
       }
     };
 
-    const startLoop = () => {
-      if (disposed || !isVisible) return;
+    function startLoop() {
+      if (disposed || !isVisible || rafId) return;
       lastTimeMs = performance.now();
       rafId = window.requestAnimationFrame(stepFrame);
-    };
+    }
 
     const handleVisibilityChange = () => {
       isVisible = !document.hidden;
       if (!isVisible) {
         window.cancelAnimationFrame(rafId);
+        rafId = 0;
+        window.cancelAnimationFrame(singleRenderRafId);
+        singleRenderRafId = 0;
         window.clearTimeout(timerId);
+      } else if (stateRef.current.reducedMotion && !cameraTransitionActive) {
+        scheduleSingleRender();
       } else {
         startLoop();
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    startLoop();
+    if (stateRef.current.reducedMotion) {
+      scheduleSingleRender();
+    } else {
+      startLoop();
+    }
 
     return () => {
       disposed = true;
       syncPortraitsRef.current = null;
       updateCameraGoalRef.current = null;
+      requestRenderRef.current = null;
       window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(singleRenderRafId);
       window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", handleResize);
@@ -597,6 +650,7 @@ export function Garden3DCanvas({
       domEl.removeEventListener("webglcontextlost", handleContextLost);
       domEl.removeEventListener("webglcontextrestored", handleContextRestored);
       controls.removeEventListener("start", handleControlsStart);
+      controls.removeEventListener("change", handleControlsChange);
       controls.dispose();
 
       rig.portraitEntries.forEach((entry) => entry.portraitTexture.dispose());
@@ -617,6 +671,14 @@ export function Garden3DCanvas({
   useEffect(() => {
     updateCameraGoalRef.current?.();
   }, [selectedPortraitId, cameraMode]);
+
+  useEffect(() => {
+    if (!reducedMotion) {
+      updateCameraGoalRef.current?.();
+    } else {
+      requestRenderRef.current?.();
+    }
+  }, [reducedMotion]);
 
   return (
     <div

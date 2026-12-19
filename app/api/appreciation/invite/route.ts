@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   generateManageToken,
   hashManageToken,
-  isSameOriginRequest,
 } from "@/lib/support/appreciation-server";
 import { isEverletterDeveloper } from "@/lib/support/auth";
 
@@ -12,11 +20,25 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json(
-      { error: "Cross-origin invite request rejected." },
-      { status: 403 }
-    );
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "appreciation_invite_ip",
+      keyParts: [clientIp],
+      limit: 30,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many invitation requests recently. Please try again later.",
+    });
   }
 
   let rawBody: unknown;

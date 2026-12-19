@@ -21,7 +21,7 @@ export interface GardenSupporterEntry {
 }
 
 export interface SanitizedSupportSubmissionInput {
-  submissionKey: string | null;
+  submissionKey: string;
   transactionReference: string | null;
   amountPhp: number | null;
   supporterNote: string | null;
@@ -39,7 +39,6 @@ export interface SanitizedVerificationInput {
 const CONTROL_CHARS_INLINE = /[\u0000-\u001F\u007F]/g;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS_MULTILINE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
-const REFERENCE_PATTERN = /^[a-zA-Z0-9 _#\-./]{2,64}$/;
 const DISPLAY_NAME_UNSAFE = /[<>@]|https?:\/\//i;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -94,8 +93,7 @@ export function validateCustomAmount(rawAmount: unknown):
 }
 
 export function sanitizeSupportSubmission(
-  raw: unknown,
-  options: { requireAmount?: boolean } = {}
+  raw: unknown
 ):
   | { valid: true; data: SanitizedSupportSubmissionInput }
   | { valid: false; error: string } {
@@ -108,59 +106,19 @@ export function sanitizeSupportSubmission(
 
   const record = (raw ?? {}) as Record<string, unknown>;
 
-  let submissionKey: string | null = null;
-  if (record.submissionKey !== undefined && record.submissionKey !== null) {
-    if (typeof record.submissionKey !== "string") {
-      return { valid: false, error: "Invalid submission identifier." };
-    }
-    const trimmedKey = record.submissionKey.trim();
-    if (trimmedKey.length > 0) {
-      if (!UUID_PATTERN.test(trimmedKey)) {
-        return { valid: false, error: "Invalid submission key format." };
-      }
-      submissionKey = trimmedKey.toLowerCase();
-    }
+  if (typeof record.submissionKey !== "string") {
+    return { valid: false, error: "Valid submission identifier is required." };
   }
-
-  let transactionReference: string | null = null;
-  if (
-    record.transactionReference !== undefined &&
-    record.transactionReference !== null
-  ) {
-    if (typeof record.transactionReference !== "string") {
-      return {
-        valid: false,
-        error: "Transaction reference must be plain text.",
-      };
-    }
-    const cleanedRef = record.transactionReference
-      .replace(CONTROL_CHARS_INLINE, "")
-      .trim();
-    if (cleanedRef.length > 0) {
-      if (!REFERENCE_PATTERN.test(cleanedRef)) {
-        return {
-          valid: false,
-          error:
-            "Transaction reference must be 2 to 64 letters, numbers, or basic punctuation.",
-        };
-      }
-      transactionReference = cleanedRef;
-    }
+  const trimmedKey = record.submissionKey.trim();
+  if (!UUID_PATTERN.test(trimmedKey)) {
+    return { valid: false, error: "Invalid submission key format." };
   }
+  const submissionKey = trimmedKey.toLowerCase();
 
-  let amountPhp: number | null = null;
-  const hasAmountInput =
-    record.amount !== undefined &&
-    record.amount !== null &&
-    String(record.amount).trim() !== "";
-
-  if (options.requireAmount || hasAmountInput) {
-    const amountCheck = validateCustomAmount(record.amount);
-    if (!amountCheck.valid) {
-      return amountCheck;
-    }
-    amountPhp = amountCheck.amountPhp;
-  }
+  // Approved specification: new support submissions do not collect or store
+  // amounts or transaction references.
+  const transactionReference: string | null = null;
+  const amountPhp: number | null = null;
 
   let supporterNote: string | null = null;
   if (record.note !== undefined && record.note !== null) {

@@ -511,6 +511,22 @@ describe("Garden of Appreciation 3D/2D UI, Profile Editor & Navigation", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/PHP|MAYA/i)).not.toBeInTheDocument();
 
+    // Return to overview closes the inspection card cleanly
+    fireEvent.click(screen.getByRole("button", { name: /return to overview/i }));
+    expect(
+      screen.queryByRole("dialog", { name: /portrait details for camille r\./i })
+    ).not.toBeInTheDocument();
+
+    // Open Portraits directory drawer and close cleanly via Escape
+    fireEvent.click(screen.getByRole("button", { name: /portraits \(1\)/i }));
+    expect(
+      screen.getByLabelText("Garden portrait directory")
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByLabelText("Garden portrait directory")
+    ).not.toBeInTheDocument();
+
     // Open Supporter Portrait Studio editor
     fireEvent.click(screen.getByRole("button", { name: /customize portrait/i }));
     expect(screen.getByText("Supporter Portrait Studio")).toBeInTheDocument();

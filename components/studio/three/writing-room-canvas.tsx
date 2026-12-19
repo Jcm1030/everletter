@@ -146,6 +146,7 @@ export function WritingRoomCanvas({
   // Trigger handles populated during setup
   const syncSceneVisualsRef = useRef<(() => void) | null>(null);
   const startCameraGlideRef = useRef<((view: WritingRoomCameraView) => void) | null>(null);
+  const requestRenderRef = useRef<(() => void) | null>(null);
 
   // 1. Mount & manage WebGLRenderer lifecycle once
   useEffect(() => {
@@ -479,6 +480,24 @@ export function WritingRoomCanvas({
           oldSky.dispose();
         }
       }
+      if (s.reducedMotion) {
+        rig.envelopeRig.flipGroup.rotation.z =
+          s.envelopeSide === "front" ? Math.PI : 0;
+        rig.envelopeRig.root.position.y =
+          s.envelopeSide === "front"
+            ? BLOTTER_SURFACE_Y + 0.014
+            : BLOTTER_SURFACE_Y + 0.004;
+        rig.envelopeRig.flapPivot.rotation.x =
+          s.envelopeFlapOpen && s.envelopeSide === "back"
+            ? -Math.PI * 0.68
+            : 0;
+        rig.letterRig.root.position.y =
+          s.selectedObject === "letter" || s.cameraView === "letter"
+            ? BLOTTER_SURFACE_Y + 0.011
+            : BLOTTER_SURFACE_Y + 0.003;
+      }
+
+      requestRenderRef.current?.();
     };
     syncSceneVisualsRef.current = syncSceneVisuals;
     syncSceneVisuals();
@@ -501,8 +520,10 @@ export function WritingRoomCanvas({
         camera.updateProjectionMatrix();
         controls.update();
         cameraTransitionActive = false;
+        requestRenderRef.current?.();
       } else {
         cameraTransitionActive = true;
+        requestRenderRef.current?.();
       }
     };
 
@@ -644,6 +665,7 @@ export function WritingRoomCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      requestRenderRef.current?.();
     };
     window.addEventListener("resize", handleResize);
 
@@ -655,16 +677,18 @@ export function WritingRoomCanvas({
     };
     const handleContextRestored = () => {
       contextLost = false;
+      requestRenderRef.current?.();
     };
     domEl.addEventListener("webglcontextlost", handleContextLost);
     domEl.addEventListener("webglcontextrestored", handleContextRestored);
 
-    // Animation Loop + Pause on Background Tab (document.visibilitychange)
+    // Animation Loop + Pause on Background Tab & Reduced Motion
     let rafId = 0;
     let timerId = 0;
     let lastTimeMs = performance.now();
     let elapsedSec = 0;
     let isVisible = !document.hidden;
+    let isRenderingFrame = false;
 
     const afterSoftwareDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -687,7 +711,22 @@ export function WritingRoomCanvas({
       }
     };
 
+    const scheduleSingleRender = () => {
+      if (disposed || !isVisible || contextLost || rafId !== 0) return;
+      lastTimeMs = performance.now();
+      rafId = window.requestAnimationFrame(stepFrame);
+    };
+    requestRenderRef.current = scheduleSingleRender;
+
+    const handleControlsChange = () => {
+      if (!isRenderingFrame && stateRef.current.reducedMotion) {
+        scheduleSingleRender();
+      }
+    };
+    controls.addEventListener("change", handleControlsChange);
+
     const stepFrame = (nowMs: number) => {
+      rafId = 0;
       if (disposed || !isVisible || contextLost) return;
 
       const rawDt = (nowMs - lastTimeMs) / 1000;
@@ -847,12 +886,18 @@ export function WritingRoomCanvas({
         rig.particlesMesh.instanceMatrix.needsUpdate = true;
       }
 
+      isRenderingFrame = true;
       controls.update();
+      isRenderingFrame = false;
       renderer.render(scene, camera);
+
+      if (s.reducedMotion && !cameraTransitionActive) {
+        return;
+      }
 
       if (isSoftwareGl) {
         afterSoftwareDraw(() => {
-          if (!disposed && isVisible) {
+          if (!disposed && isVisible && rafId === 0) {
             rafId = window.requestAnimationFrame(stepFrame);
           }
         });
@@ -862,7 +907,7 @@ export function WritingRoomCanvas({
     };
 
     const startLoop = () => {
-      if (disposed || !isVisible) return;
+      if (disposed || !isVisible || rafId !== 0) return;
       lastTimeMs = performance.now();
       rafId = window.requestAnimationFrame(stepFrame);
     };
@@ -871,6 +916,7 @@ export function WritingRoomCanvas({
       isVisible = !document.hidden;
       if (!isVisible) {
         window.cancelAnimationFrame(rafId);
+        rafId = 0;
         window.clearTimeout(timerId);
       } else {
         startLoop();
@@ -884,6 +930,7 @@ export function WritingRoomCanvas({
       disposed = true;
       syncSceneVisualsRef.current = null;
       startCameraGlideRef.current = null;
+      requestRenderRef.current = null;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -895,6 +942,7 @@ export function WritingRoomCanvas({
       domEl.removeEventListener("webglcontextlost", handleContextLost);
       domEl.removeEventListener("webglcontextrestored", handleContextRestored);
       controls.removeEventListener("start", handleControlsStart);
+      controls.removeEventListener("change", handleControlsChange);
       controls.dispose();
 
       scene.traverse((obj) => {
@@ -935,6 +983,10 @@ export function WritingRoomCanvas({
     sender,
     recipientLabel,
     occasionLabel,
+    envelopeSide,
+    envelopeFlapOpen,
+    selectedObject,
+    reducedMotion,
   ]);
 
   // 3. React to camera view preset changes

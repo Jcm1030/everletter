@@ -11,6 +11,12 @@ export async function GET() {
         verifiedAt: entry.verifiedAt,
       })),
     },
-    { status: 200 }
+    {
+      status: 200,
+      headers: {
+        "Cache-Control": "private, no-store, max-age=0",
+        Pragma: "no-cache",
+      },
+    }
   );
 }

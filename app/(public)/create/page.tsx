@@ -1,31 +1,37 @@
 import { LetterComposerPreview } from "@/components/studio/letter-composer-preview";
+import { StationeryFonts } from "@/components/typography/stationery-fonts";
 
 interface CreatePageProps {
   searchParams: Promise<{
     occasion?: string;
     preset?: string;
     draft?: string;
+    template?: string;
     mode?: string;
   }>;
 }
 
 export const metadata = {
-  title: "Writing Room — Create a letter",
+  title: "Creation Studio — Create a letter",
   description:
-    "Compose interactive letters inside the full-screen 3D EVERLETTER Writing Room or switch to the guided 2D studio.",
+    "Compose interactive letters in the guided 2D Creation Studio or switch anytime to the optional 3D EVERLETTER Writing Room.",
 };
 
 export default async function CreatePage({ searchParams }: CreatePageProps) {
   const params = await searchParams;
-  const initialMode = params.mode === "2d" ? "2d" : "3d";
+  const initialMode = params.mode === "3d" ? "3d" : "2d";
 
   return (
-    <LetterComposerPreview
-      initialOccasionSlug={params.occasion}
-      initialPresetSlug={params.preset}
-      initialDraftId={params.draft}
-      initialWorkspaceMode={initialMode}
-      showStudioHeader
-    />
+    <>
+      <StationeryFonts />
+      <LetterComposerPreview
+        initialOccasionSlug={params.occasion}
+        initialPresetSlug={params.preset}
+        initialDraftId={params.draft}
+        initialTemplateId={params.template}
+        initialWorkspaceMode={initialMode}
+        showStudioHeader
+      />
+    </>
   );
 }

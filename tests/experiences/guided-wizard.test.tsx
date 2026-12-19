@@ -195,6 +195,97 @@ describe("Guided 7-stage letter creation wizard UI", () => {
     expect(saved.recipientName).toBe("Sam");
     expect(saved.occasionSlug).toBe("best-friends");
   });
+
+  it("defaults to guided 2D studio, warns cleanly on invalid preset query params, supports mobile preview sheet, ThemeCustomizer accordions, categorized keepsakes, and Pre-Send Summary", () => {
+    render(<LetterComposerPreview initialPresetSlug="non-existent-preset" />);
+
+    // Guided 2D studio is active by default (no 3D Writing Room forced)
+    expect(screen.getByText(/step 1 of 7/i)).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/^full-screen 3d writing room$/i)
+    ).not.toBeInTheDocument();
+
+    // Invalid preset parameter displays dismissible status notice
+    const statusNotice = screen.getByRole("status");
+    expect(statusNotice).toHaveTextContent(/could not find that requested preset/i);
+    fireEvent.click(screen.getByRole("button", { name: /^dismiss$/i }));
+    expect(
+      screen.queryByText(/could not find that requested preset/i)
+    ).not.toBeInTheDocument();
+
+    // Advance to Stage 4 (Write) and verify single Live look landmark + Mobile Preview Sheet
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    expect(screen.getByText(/step 4 of 7/i)).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/live look/i)).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /preview sheet/i }));
+    expect(
+      screen.getByRole("dialog", { name: /live stationery preview/i })
+    ).toBeInTheDocument();
+    // Still only ONE aside[aria-label="Live look"] landmark in the DOM
+    expect(screen.getAllByLabelText(/live look/i)).toHaveLength(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /close live stationery preview/i })
+    );
+    expect(
+      screen.queryByRole("dialog", { name: /live stationery preview/i })
+    ).not.toBeInTheDocument();
+
+    // Stage 5: 5 ThemeCustomizer accordion groups + Media storage summary note
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    expect(screen.getByText(/step 5 of 7/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /overall style/i })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: /typography/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /paper & decoration/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /envelope & seal/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /motion & atmosphere/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/device uploads save privately to your account storage/i)
+    ).toBeInTheDocument();
+
+    // Toggle an accordion closed and back open
+    const typographyBtn = screen.getByRole("button", { name: /typography/i });
+    fireEvent.click(typographyBtn);
+    expect(typographyBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(typographyBtn);
+    expect(typographyBtn).toHaveAttribute("aria-expanded", "true");
+
+    // Stage 6: Categorized InteractiveElementsBuilder groups + recipient callout
+    fireEvent.click(
+      screen.getByRole("button", { name: /skip to interactive moments/i })
+    );
+    expect(screen.getByText(/step 6 of 7/i)).toBeInTheDocument();
+    expect(screen.getByText(/notes & prompts/i)).toBeInTheDocument();
+    expect(screen.getByText(/reveals & flowers/i)).toBeInTheDocument();
+    expect(screen.getByText(/gifts & adventures/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^flip card$/i }));
+    expect(screen.getByText(/what your recipient does:/i)).toBeInTheDocument();
+
+    // Stage 7: Pre-Send Summary Checklist
+    fireEvent.click(
+      screen.getByRole("button", { name: /skip to preview & send/i })
+    );
+    expect(screen.getByText(/step 7 of 7/i)).toBeInTheDocument();
+    expect(screen.getByText(/pre-send summary/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /link-only \(no passcode\) · immediate delivery on confirm/i
+      )
+    ).toBeInTheDocument();
+  });
 });
 
 describe("Smart suggestions, draft validation, API deduplication, and draft privacy", () => {

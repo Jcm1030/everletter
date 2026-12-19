@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildStaticSecurityHeaders } from "./lib/security/headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -6,16 +7,18 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   async headers() {
+    const isProduction = process.env.NODE_ENV === "production";
+    const allowDevPreviewFraming =
+      process.env.NODE_ENV === "development" &&
+      Boolean(process.env.CSP_HEADER_VALUE?.trim());
+
     return [
       {
         source: "/(.*)",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
-          },
-        ],
+        headers: buildStaticSecurityHeaders({
+          isProduction,
+          allowDevPreviewFraming,
+        }),
       },
     ];
   },

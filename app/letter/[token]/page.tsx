@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { CinematicLetterExperience } from "@/components/letter/cinematic-letter-experience";
 import { LetterPasscodeGate } from "@/components/letter/letter-passcode-gate";
 import { WatercolorGarden } from "@/components/letter/watercolor-garden";
+import { StationeryFonts } from "@/components/typography/stationery-fonts";
 import { getRecipientCopy } from "@/lib/i18n-copy";
 import { getServerLocale } from "@/lib/i18n-server";
 import { resolveLetterByToken } from "@/lib/letters/access";
@@ -75,10 +76,13 @@ export default async function LetterTokenPage({
   }
 
   return (
-    <CinematicLetterExperience
-      letter={access.letter}
-      returnHref={returnHref}
-      persistOpeningState
-    />
+    <>
+      <StationeryFonts />
+      <CinematicLetterExperience
+        letter={access.letter}
+        returnHref={returnHref}
+        persistOpeningState
+      />
+    </>
   );
 }

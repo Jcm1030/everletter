@@ -187,27 +187,36 @@ export function useLocale(explicitLocale?: Locale): LocaleContextValue {
 export function LanguageToggle({
   compact = false,
   className = "",
+  buttonAriaLabelPrefix = "",
+  comfortableTouch = false,
 }: {
   compact?: boolean;
   className?: string;
+  buttonAriaLabelPrefix?: string;
+  comfortableTouch?: boolean;
 }) {
   const { locale, setLocale } = useLocale();
+  const btnHeightClass = comfortableTouch
+    ? "min-h-[44px] min-w-[44px] px-3.5 py-2 text-xs"
+    : compact
+      ? "min-h-[36px] min-w-[36px] px-2.5 py-1 text-xs"
+      : "min-h-[34px] px-3 py-1 text-xs";
 
   return (
     <div
       role="group"
       aria-label={locale === "fil" ? "Wika" : "Language"}
-      className={`inline-flex items-center rounded-full border border-[#c8a26b]/35 bg-[#f6efe6]/80 p-0.5 text-[11px] font-semibold ${className}`}
+      className={`inline-flex items-center rounded-full border border-[#c8a26b]/35 bg-[#f6efe6]/85 p-0.5 font-semibold ${className}`}
     >
       <button
         type="button"
         onClick={() => setLocale("en")}
         aria-pressed={locale === "en"}
-        aria-label="English"
-        className={`min-h-[30px] whitespace-nowrap rounded-full px-2.5 py-1 transition-colors ${
+        aria-label={`${buttonAriaLabelPrefix}English`}
+        className={`${btnHeightClass} whitespace-nowrap rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8536b] ${
           locale === "en"
             ? "bg-[#9b3b54] text-[#fcf8f3]"
-            : "text-[#5e4b51] hover:text-[#2d1f24]"
+            : "text-[#57444a] hover:text-[#2d1f24]"
         }`}
       >
         {compact ? "EN" : "English"}
@@ -216,11 +225,11 @@ export function LanguageToggle({
         type="button"
         onClick={() => setLocale("fil")}
         aria-pressed={locale === "fil"}
-        aria-label="Filipino"
-        className={`min-h-[30px] whitespace-nowrap rounded-full px-2.5 py-1 transition-colors ${
+        aria-label={`${buttonAriaLabelPrefix}Filipino`}
+        className={`${btnHeightClass} whitespace-nowrap rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8536b] ${
           locale === "fil"
             ? "bg-[#9b3b54] text-[#fcf8f3]"
-            : "text-[#5e4b51] hover:text-[#2d1f24]"
+            : "text-[#57444a] hover:text-[#2d1f24]"
         }`}
       >
         {compact ? "FIL" : "Filipino"}

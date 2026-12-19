@@ -48,7 +48,7 @@ export function PresetGallery({
   return (
     <section
       aria-label={copy.ariaLabel}
-      className="rounded-3xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-5 sm:p-6 letter-card-shadow"
+      className="rounded-3xl border border-[#c8a26b]/30 bg-[#fffcf8] p-5 sm:p-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -75,7 +75,7 @@ export function PresetGallery({
               onSelectPreset(fallbackPreset);
             }}
             aria-pressed={creationMode === "preset"}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
               creationMode === "preset"
                 ? "bg-[#9b3b54] text-[#fcf8f3]"
                 : "border border-[#c8a26b]/40 bg-[#fcf8f3] text-[#5e4b51] hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
@@ -89,7 +89,7 @@ export function PresetGallery({
             type="button"
             onClick={onSelectBlank}
             aria-pressed={creationMode === "custom"}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
               creationMode === "custom"
                 ? "bg-[#9b3b54] text-[#fcf8f3]"
                 : "border border-[#c8a26b]/40 bg-[#fcf8f3] text-[#5e4b51] hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
@@ -109,7 +109,7 @@ export function PresetGallery({
                 key={filter}
                 type="button"
                 onClick={() => setOccasionFilter(filter)}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   occasionFilter === filter
                     ? "border border-[#9b3b54]/45 bg-[#f7dfe3] text-[#7c2b41]"
                     : "border border-[#c8a26b]/30 bg-white text-[#5e4b51] hover:border-[#9b3b54]/35"
@@ -136,7 +136,7 @@ export function PresetGallery({
                   key={preset.slug}
                   className={`flex flex-col justify-between rounded-2xl border transition-all ${
                     isSelected
-                      ? "border-[#9b3b54] bg-[#fdf3f4] ring-2 ring-[#9b3b54]/20"
+                      ? "border-[#9b3b54] bg-[#fdf3f4] ring-1 ring-[#9b3b54]/25"
                       : "border-[#c8a26b]/30 bg-[#fcf8f3] hover:border-[#9b3b54]/45"
                   }`}
                 >
@@ -157,7 +157,7 @@ export function PresetGallery({
                           </span>
                         </span>
                         {isSelected && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#9b3b54] px-2 py-0.5 text-[10px] font-semibold text-[#fcf8f3]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#9b3b54] px-2 py-0.5 text-[10px] font-semibold text-[#fcf8f3]">
                             <Check className="h-3 w-3" aria-hidden="true" />
                             <span>{copy.activeBadge}</span>
                           </span>
@@ -180,9 +180,9 @@ export function PresetGallery({
                       <button
                         type="button"
                         onClick={() => onPreviewPreset(preset)}
-                        className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-[#c8a26b]/40 bg-white px-3 py-1 text-[11px] font-semibold text-[#7c2b41] transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4]"
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#7c2b41] transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4]"
                       >
-                        <Eye className="h-3 w-3" aria-hidden="true" />
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{copy.previewExperienceBtn}</span>
                       </button>
                     )}

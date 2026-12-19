@@ -111,6 +111,7 @@ function PreviewPhotoCard({
   onInspect,
   loadFailedLabel,
   viewPhotoAria,
+  allowDownloads,
 }: {
   url: string;
   caption?: string;
@@ -119,6 +120,7 @@ function PreviewPhotoCard({
   onInspect: () => void;
   loadFailedLabel: string;
   viewPhotoAria: string;
+  allowDownloads: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -153,6 +155,10 @@ function PreviewPhotoCard({
             src={url}
             alt={caption || "Letter photo attachment"}
             referrerPolicy="no-referrer"
+            draggable={allowDownloads}
+            onContextMenu={
+              allowDownloads ? undefined : (e) => e.preventDefault()
+            }
             onError={() => setFailed(true)}
             className="h-48 w-full rounded-xl object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
           />
@@ -193,7 +199,7 @@ export function CinematicPreviewTheater({
 
   const [sceneIndex, setSceneIndex] = useState(0);
   const [replayCounter, setReplayCounter] = useState(0);
-  const [musicTouchStarted, setMusicTouchStarted] = useState(false);
+  const [musicGestureSignal, setMusicGestureSignal] = useState(0);
   const [testedIds, setTestedIds] = useState<string[]>([]);
   const [inspectedPhoto, setInspectedPhoto] = useState<{
     url: string;
@@ -266,7 +272,7 @@ export function CinematicPreviewTheater({
   const handleReplay = useCallback(() => {
     setInspectedPhoto(null);
     setTestedIds([]);
-    setMusicTouchStarted(false);
+    setMusicGestureSignal(0);
     setReplayCounter((prev) => prev + 1);
     setSceneIndex(0);
   }, []);
@@ -322,6 +328,8 @@ export function CinematicPreviewTheater({
     (recipientClean
       ? copy.introTitleFallback(recipientClean)
       : copy.introFallbackDefault);
+
+  const allowDownloads = letter.allowMediaDownloads !== false;
 
   const combinedMedia = [
     ...(letter.photos ?? []).map((photo) => ({
@@ -490,9 +498,11 @@ export function CinematicPreviewTheater({
 
       {/* Main Theater Viewport */}
       <main
+        onTouchStart={() => setMusicGestureSignal((prev) => prev + 1)}
+        onPointerDown={() => setMusicGestureSignal((prev) => prev + 1)}
         className={`relative z-20 flex-1 min-h-0 px-4 py-6 sm:px-6 ${
           lockStageScroll
-            ? "flex items-center justify-center overflow-hidden touch-none overscroll-none"
+            ? "flex flex-col items-center justify-center overflow-hidden touch-none overscroll-none"
             : "overflow-y-auto overscroll-contain"
         }`}
       >
@@ -608,11 +618,7 @@ export function CinematicPreviewTheater({
 
         {/* ENVELOPE & EMERGENCE SEQUENCE */}
         {isEnvelopeScene && envelopePhase && (
-          <div
-            className="w-full max-w-md text-center"
-            onTouchStart={() => setMusicTouchStarted(true)}
-            onPointerDown={() => setMusicTouchStarted(true)}
-          >
+          <div className="w-full max-w-md text-center">
             <EnvelopeOpeningAnimation
               phase={envelopePhase}
               theme={resolvedTheme}
@@ -622,7 +628,7 @@ export function CinematicPreviewTheater({
               reducedMotion={reducedMotion}
               sealAriaLabel={copy.tapEnvelopeAria}
               onSealClick={() => {
-                setMusicTouchStarted(true);
+                setMusicGestureSignal((prev) => prev + 1);
                 if (envelopePhase === "arrival" || envelopePhase === "seal-prompt") {
                   goNext();
                 }
@@ -637,17 +643,6 @@ export function CinematicPreviewTheater({
                       : copy.letterRising
               }
             />
-            {letter.music && (
-              <div className="mt-4 flex justify-center">
-                <LetterMusicPlayer
-                  key={`preview-envelope-music-${replayCounter}`}
-                  music={letter.music}
-                  variant="envelope-button"
-                  allowAutoplayOnMount={musicTouchStarted}
-                  onUserInteract={() => setMusicTouchStarted(true)}
-                />
-              </div>
-            )}
           </div>
         )}
 
@@ -758,6 +753,7 @@ export function CinematicPreviewTheater({
                             mutedColor={paperStyle.muted}
                             loadFailedLabel={copy.photoLoadFailed}
                             viewPhotoAria={copy.viewPhotoAria(photo.caption)}
+                            allowDownloads={allowDownloads}
                             onInspect={() =>
                               setInspectedPhoto({
                                 url: photo.url,
@@ -787,9 +783,13 @@ export function CinematicPreviewTheater({
                           </div>
                           <video
                             controls
+                            controlsList={allowDownloads ? undefined : "nodownload"}
                             playsInline
                             preload="metadata"
                             src={videoItem.url}
+                            onContextMenu={
+                              allowDownloads ? undefined : (e) => e.preventDefault()
+                            }
                             className="max-h-80 w-full rounded-xl bg-black/80"
                           />
                         </figure>
@@ -814,22 +814,16 @@ export function CinematicPreviewTheater({
                           </div>
                           <audio
                             controls
+                            controlsList={allowDownloads ? undefined : "nodownload"}
                             preload="metadata"
                             src={audioItem.url}
+                            onContextMenu={
+                              allowDownloads ? undefined : (e) => e.preventDefault()
+                            }
                             className="w-full"
                           />
                         </div>
                       ))}
-                    </div>
-                  )}
-
-                  {letter.music && (
-                    <div>
-                      <LetterMusicPlayer
-                        key={`preview-music-${replayCounter}`}
-                        music={letter.music}
-                        allowAutoplayOnMount={false}
-                      />
                     </div>
                   )}
                 </>
@@ -912,6 +906,28 @@ export function CinematicPreviewTheater({
             </section>
           </div>
         )}
+
+        {/* Persistent Background Soundtrack across all preview scenes (before & after opening) */}
+        {letter.music && (
+          <div
+            className={
+              isMediaScene
+                ? "mx-auto mt-5 max-w-3xl pb-6"
+                : isIntroScene
+                  ? "mt-6 flex justify-center"
+                  : "mx-auto mt-4 flex max-w-3xl justify-center pb-2"
+            }
+          >
+            <LetterMusicPlayer
+              key={`preview-music-${replayCounter}`}
+              music={letter.music}
+              variant={isMediaScene ? "card" : "envelope-button"}
+              allowAutoplayOnMount
+              userGestureSignal={musicGestureSignal}
+              onUserInteract={() => setMusicGestureSignal((prev) => prev + 1)}
+            />
+          </div>
+        )}
       </main>
 
       {/* Photo Lightbox Overlay inside Preview */}
@@ -940,6 +956,10 @@ export function CinematicPreviewTheater({
               src={inspectedPhoto.url}
               alt={inspectedPhoto.caption || copy.photoPreviewTitle}
               referrerPolicy="no-referrer"
+              draggable={allowDownloads}
+              onContextMenu={
+                allowDownloads ? undefined : (e) => e.preventDefault()
+              }
               className="max-h-[70dvh] w-full rounded-2xl object-contain"
             />
           </div>

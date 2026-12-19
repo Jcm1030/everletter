@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  ArrowLeft,
   CheckCircle2,
   Download,
   Flower2,
@@ -15,12 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { getMayaSupportConfig, SUPPORT_COPY } from "@/lib/support/config";
-import {
-  sanitizeSupportSubmission,
-  validateCustomAmount,
-} from "@/lib/support/validation";
+import { sanitizeSupportSubmission } from "@/lib/support/validation";
 
-type ModalStep = "amount" | "qr" | "thank-you";
+type ModalStep = "qr" | "thank-you";
 
 function generateSubmissionKey(): string {
   if (
@@ -28,6 +24,17 @@ function generateSubmissionKey(): string {
     typeof crypto.randomUUID === "function"
   ) {
     return crypto.randomUUID();
+  }
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.getRandomValues === "function"
+  ) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
   return "11111111-1111-4111-8111-111111111111";
 }
@@ -37,14 +44,9 @@ export function DeveloperSupportWidget() {
 
   const [bubbleCardOpen, setBubbleCardOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalStep, setModalStep] = useState<ModalStep>("amount");
+  const [modalStep, setModalStep] = useState<ModalStep>("qr");
 
-  const [amountInput, setAmountInput] = useState("");
-  const [confirmedAmountPhp, setConfirmedAmountPhp] = useState<number | null>(
-    null
-  );
   const [qrError, setQrError] = useState(false);
-  const [transactionReference, setTransactionReference] = useState("");
   const [showInGarden, setShowInGarden] = useState(false);
   const [gardenDisplayName, setGardenDisplayName] = useState("");
   const [supporterNote, setSupporterNote] = useState("");
@@ -60,20 +62,44 @@ export function DeveloperSupportWidget() {
   const [manageInvitePath, setManageInvitePath] = useState<string | null>(null);
 
   const submittingRef = useRef(false);
+  const bubbleTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const [hiddenByOverlay, setHiddenByOverlay] = useState(false);
 
   useEffect(() => {
+    const activeSources = new Set<string>();
+    const handleOverlayVisibility = (event: Event) => {
+      const detail = (event as CustomEvent<{ source?: string; hidden?: boolean }>).detail;
+      const source = detail?.source || "default";
+      if (detail?.hidden) {
+        activeSources.add(source);
+      } else {
+        activeSources.delete(source);
+      }
+      setHiddenByOverlay(activeSources.size > 0);
+    };
+
     const handleOpenCard = () => {
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        lastFocusedRef.current = document.activeElement;
+      }
       setBubbleCardOpen(true);
     };
     const handleOpenModal = () => {
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        lastFocusedRef.current = document.activeElement;
+      }
       setBubbleCardOpen(false);
+      setQrError(false);
       setError(null);
       setModalOpen(true);
     };
 
+    window.addEventListener("everletter:overlay-visibility", handleOverlayVisibility);
     window.addEventListener("everletter:open-support", handleOpenCard);
     window.addEventListener("everletter:open-support-modal", handleOpenModal);
     return () => {
+      window.removeEventListener("everletter:overlay-visibility", handleOverlayVisibility);
       window.removeEventListener("everletter:open-support", handleOpenCard);
       window.removeEventListener(
         "everletter:open-support-modal",
@@ -90,8 +116,11 @@ export function DeveloperSupportWidget() {
       if (event.key === "Escape") {
         if (modalOpen) {
           setModalOpen(false);
+          const restoreTarget = lastFocusedRef.current ?? bubbleTriggerRef.current;
+          restoreTarget?.focus?.();
         } else {
           setBubbleCardOpen(false);
+          bubbleTriggerRef.current?.focus?.();
         }
       }
     };
@@ -111,10 +140,8 @@ export function DeveloperSupportWidget() {
   }, [modalOpen]);
 
   const resetFlow = () => {
-    setModalStep("amount");
-    setAmountInput("");
-    setConfirmedAmountPhp(null);
-    setTransactionReference("");
+    setModalStep("qr");
+    setQrError(false);
     setShowInGarden(false);
     setGardenDisplayName("");
     setSupporterNote("");
@@ -126,10 +153,14 @@ export function DeveloperSupportWidget() {
   };
 
   const handleOpenSupportModal = () => {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      lastFocusedRef.current = document.activeElement;
+    }
     setBubbleCardOpen(false);
     if (modalStep === "thank-you") {
       resetFlow();
     } else {
+      setQrError(false);
       setError(null);
     }
     setModalOpen(true);
@@ -140,25 +171,8 @@ export function DeveloperSupportWidget() {
     if (modalStep === "thank-you") {
       resetFlow();
     }
-  };
-
-  const handleContinueToQr = (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-
-    const validated = validateCustomAmount(amountInput);
-    if (!validated.valid) {
-      setError(validated.error);
-      return;
-    }
-
-    if (confirmedAmountPhp !== validated.amountPhp) {
-      setSubmissionKey(generateSubmissionKey());
-      setHasSubmittedCurrentFlow(false);
-    }
-    setConfirmedAmountPhp(validated.amountPhp);
-    setQrError(false);
-    setModalStep("qr");
+    const restoreTarget = lastFocusedRef.current ?? bubbleTriggerRef.current;
+    restoreTarget?.focus?.();
   };
 
   const handleSubmitAfterPayment = async (event: React.FormEvent) => {
@@ -168,17 +182,12 @@ export function DeveloperSupportWidget() {
     }
     setError(null);
 
-    const validated = sanitizeSupportSubmission(
-      {
-        submissionKey,
-        amount: confirmedAmountPhp,
-        transactionReference: transactionReference.trim() || null,
-        note: supporterNote.trim() || null,
-        showInGarden,
-        gardenDisplayName: showInGarden ? gardenDisplayName : null,
-      },
-      { requireAmount: true }
-    );
+    const validated = sanitizeSupportSubmission({
+      submissionKey,
+      note: supporterNote.trim() || null,
+      showInGarden,
+      gardenDisplayName: showInGarden ? gardenDisplayName : null,
+    });
 
     if (!validated.valid) {
       setError(validated.error);
@@ -193,8 +202,6 @@ export function DeveloperSupportWidget() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           submissionKey: validated.data.submissionKey,
-          amount: validated.data.amountPhp,
-          transactionReference: validated.data.transactionReference,
           note: validated.data.supporterNote,
           showInGarden: validated.data.showInGarden,
           gardenDisplayName: validated.data.gardenDisplayName,
@@ -236,104 +243,110 @@ export function DeveloperSupportWidget() {
 
   return (
     <>
-      {/* Bottom-right Floating Support Bubble & Compact Card */}
-      <div
-        className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6"
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-      >
-        {bubbleCardOpen && (
-          <section
-            role="dialog"
-            aria-modal="false"
-            aria-labelledby="everletter-support-bubble-heading"
-            className="w-[min(calc(100vw-2rem),21rem)] rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] p-5 shadow-2xl"
-            style={{
-              boxShadow:
-                "0 24px 60px -16px rgba(45, 31, 36, 0.25), 0 6px 20px -6px rgba(200, 162, 107, 0.24)",
-            }}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="wax-seal-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#fcf8f3]"
+      {/* Bottom-right Floating Support Bubble & Compact Card (yields cleanly to active bottom sheets) */}
+      {!(hiddenByOverlay && !bubbleCardOpen && !modalOpen) && (
+        <div
+          className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6"
+          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+        >
+          {bubbleCardOpen && (
+            <section
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="everletter-support-bubble-heading"
+              className="w-[min(calc(100vw-2rem),21rem)] rounded-3xl border border-[#c8a26b]/45 bg-[#fcf8f3] p-5 shadow-2xl"
+              style={{
+                boxShadow:
+                  "0 24px 60px -16px rgba(45, 31, 36, 0.25), 0 6px 20px -6px rgba(200, 162, 107, 0.24)",
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="wax-seal-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#fcf8f3]"
+                  >
+                    <Flower2 className="h-4 w-4" />
+                  </span>
+                  <h2
+                    id="everletter-support-bubble-heading"
+                    className="font-display text-2xl font-semibold leading-tight text-[#2d1f24]"
+                  >
+                    {SUPPORT_COPY.bubbleHeading}
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBubbleCardOpen(false);
+                    bubbleTriggerRef.current?.focus?.();
+                  }}
+                  aria-label="Close support card"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#c8a26b]/35 bg-white text-[#5e4b51] transition-colors hover:border-[#9b3b54]/45 hover:text-[#2d1f24] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
                 >
-                  <Flower2 className="h-4 w-4" />
-                </span>
-                <h2
-                  id="everletter-support-bubble-heading"
-                  className="font-display text-2xl font-semibold leading-tight text-[#2d1f24]"
-                >
-                  {SUPPORT_COPY.bubbleHeading}
-                </h2>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
+
+              <p className="mt-3 text-sm leading-relaxed text-[#5e4b51]">
+                {SUPPORT_COPY.bubbleMessage}
+              </p>
 
               <button
                 type="button"
-                onClick={() => setBubbleCardOpen(false)}
-                aria-label="Close support card"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#c8a26b]/35 bg-white text-[#5e4b51] transition-colors hover:border-[#9b3b54]/45 hover:text-[#2d1f24] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
+                onClick={handleOpenSupportModal}
+                className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#9b3b54] px-5 py-2.5 text-sm font-semibold text-[#fcf8f3] shadow-sm transition-colors hover:bg-[#7c2b41] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <span>{SUPPORT_COPY.bubbleButton}</span>
               </button>
-            </div>
 
-            <p className="mt-3 text-sm leading-relaxed text-[#5e4b51]">
-              {SUPPORT_COPY.bubbleMessage}
-            </p>
+              <Link
+                href="/appreciation"
+                onClick={() => setBubbleCardOpen(false)}
+                className="mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-white px-4 py-2 text-xs font-semibold text-[#5e4b51] transition-colors hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
+              >
+                <Flower2 className="h-3.5 w-3.5 text-[#6f836a]" aria-hidden="true" />
+                <span>Visit Garden of Appreciation</span>
+              </Link>
+            </section>
+          )}
 
-            <button
-              type="button"
-              onClick={handleOpenSupportModal}
-              className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#9b3b54] px-5 py-2.5 text-sm font-semibold text-[#fcf8f3] shadow-sm transition-colors hover:bg-[#7c2b41] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
-            >
-              <span>{SUPPORT_COPY.bubbleButton}</span>
-            </button>
-
-            <Link
-              href="/appreciation"
-              onClick={() => setBubbleCardOpen(false)}
-              className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-white px-4 py-2 text-xs font-semibold text-[#5e4b51] transition-colors hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
-            >
-              <Flower2 className="h-3.5 w-3.5 text-[#6f836a]" aria-hidden="true" />
-              <span>Visit Garden of Appreciation</span>
-            </Link>
-          </section>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setBubbleCardOpen((prev) => !prev)}
-          aria-expanded={bubbleCardOpen}
-          aria-label={
-            bubbleCardOpen
-              ? "Collapse developer support card"
-              : "Open developer support card"
-          }
-          className="group inline-flex min-h-[48px] min-w-[48px] items-center gap-2 rounded-full border border-[#c8a26b]/55 bg-[#fcf8f3]/95 px-3.5 py-2.5 text-xs font-semibold text-[#7c2b41] shadow-lg backdrop-blur-sm transition-all hover:border-[#9b3b54]/60 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
-          style={{
-            boxShadow:
-              "0 12px 28px -8px rgba(45, 31, 36, 0.24), 0 4px 12px -4px rgba(155, 59, 84, 0.2)",
-          }}
-        >
-          <span
-            aria-hidden="true"
-            className="wax-seal-gradient flex h-7 w-7 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105"
+          <button
+            ref={bubbleTriggerRef}
+            type="button"
+            onClick={() => setBubbleCardOpen((prev) => !prev)}
+            aria-expanded={bubbleCardOpen}
+            aria-label={
+              bubbleCardOpen
+                ? "Collapse developer support card"
+                : "Open developer support card"
+            }
+            className="group inline-flex min-h-[48px] min-w-[48px] items-center gap-2 rounded-full border border-[#c8a26b]/55 bg-[#fcf8f3]/96 px-3.5 py-2.5 text-xs font-semibold text-[#7c2b41] shadow-lg transition-all hover:border-[#9b3b54]/60 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
+            style={{
+              boxShadow:
+                "0 12px 28px -8px rgba(45, 31, 36, 0.24), 0 4px 12px -4px rgba(155, 59, 84, 0.2)",
+            }}
           >
-            <Heart className="h-3.5 w-3.5" fill="currentColor" />
-          </span>
-          <Flower2
-            className="hidden h-3.5 w-3.5 text-[#c8a26b] sm:inline"
-            aria-hidden="true"
-          />
-          <span className="hidden sm:inline">Support</span>
-        </button>
-      </div>
+            <span
+              aria-hidden="true"
+              className="wax-seal-gradient flex h-7 w-7 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105"
+            >
+              <Heart className="h-3.5 w-3.5" fill="currentColor" />
+            </span>
+            <Flower2
+              className="hidden h-3.5 w-3.5 text-[#c8a26b] sm:inline"
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Support</span>
+          </button>
+        </div>
+      )}
 
       {/* In-App Mobile-First Maya Support Modal / Bottom Sheet */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2d1f24]/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2d1f24]/60 p-0 sm:items-center sm:p-4"
           onClick={handleCloseModal}
         >
           <section
@@ -384,81 +397,19 @@ export function DeveloperSupportWidget() {
               </div>
             )}
 
-            {/* STEP 1: Custom Amount Entry */}
-            {modalStep === "amount" && (
-              <form onSubmit={handleContinueToQr} className="mt-5 space-y-5">
-                <p className="text-sm leading-relaxed text-[#5e4b51]">
-                  {SUPPORT_COPY.optionalNotice}
-                </p>
-
-                <div>
-                  <label
-                    htmlFor="maya-custom-amount"
-                    className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#5e4b51]"
-                  >
-                    Custom Amount (PHP)
-                  </label>
-                  <div className="relative mt-2">
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#856f76]"
-                    >
-                      PHP
-                    </span>
-                    <input
-                      id="maya-custom-amount"
-                      type="number"
-                      inputMode="decimal"
-                      min="1"
-                      max="1000000"
-                      step="0.01"
-                      value={amountInput}
-                      onChange={(event) => {
-                        setAmountInput(event.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="Enter amount"
-                      className="min-h-[52px] w-full rounded-2xl border border-[#c8a26b]/45 bg-white py-3 pl-14 pr-4 font-display text-2xl font-semibold text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 border-t border-[#c8a26b]/20 pt-4">
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#c8a26b]/45 bg-white px-5 py-2.5 text-sm font-semibold text-[#5e4b51] hover:text-[#2d1f24]"
-                  >
-                    Close
-                  </button>
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-[46px] flex-1 items-center justify-center rounded-full bg-[#9b3b54] px-6 py-2.5 text-sm font-semibold text-[#fcf8f3] shadow-sm transition-colors hover:bg-[#7c2b41] sm:flex-none"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* STEP 2: Personal Maya QR + Garden Preference + After-Payment Confirmation */}
-            {modalStep === "qr" && confirmedAmountPhp !== null && (
+            {/* STEP 1: Immediate Personal Maya QR + Optional Note + Garden Consent */}
+            {modalStep === "qr" && (
               <form
                 onSubmit={handleSubmitAfterPayment}
                 className="mt-5 space-y-5"
               >
-                {/* Selected Amount + Developer InstaPay QR */}
-                <div className="rounded-3xl border border-[#c8a26b]/35 bg-[#f6efe6]/75 p-5 text-center">
-                  <div className="border-b border-[#c8a26b]/25 pb-3 text-center">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#856f76]">
-                      Selected Amount
-                    </p>
-                    <p className="font-display text-2xl font-semibold text-[#7c2b41]">
-                      PHP {confirmedAmountPhp.toFixed(2)}
-                    </p>
-                  </div>
+                <p className="text-sm leading-relaxed text-[#5e4b51]">
+                  {SUPPORT_COPY.optionalNotice}
+                </p>
 
-                  <div className="mx-auto mt-4 flex w-56 flex-col items-center justify-center rounded-2xl border border-[#c8a26b]/45 bg-white p-3 shadow-xs">
+                {/* Personal Maya QR */}
+                <div className="rounded-3xl border border-[#c8a26b]/35 bg-[#f6efe6]/75 p-5 text-center">
+                  <div className="mx-auto flex w-56 flex-col items-center justify-center rounded-2xl border border-[#c8a26b]/45 bg-white p-3 shadow-xs">
                     {!qrError ? (
                       <img
                         src={mayaConfig.qrAssetPath}
@@ -492,7 +443,7 @@ export function DeveloperSupportWidget() {
                     <a
                       href={mayaConfig.qrAssetPath}
                       download="everletter-support-qr.jpg"
-                      className="mt-3 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/55 bg-white px-4 py-1.5 text-xs font-semibold text-[#7c2b41] shadow-xs transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
+                      className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/55 bg-white px-4 py-2 text-xs font-semibold text-[#7c2b41] shadow-xs transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Download QR Image</span>
@@ -500,46 +451,23 @@ export function DeveloperSupportWidget() {
                   )}
                 </div>
 
-                {/* Optional Maya Reference & Note */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="maya-reference-id"
-                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5e4b51]"
-                    >
-                      Maya Reference ID (optional)
-                    </label>
-                    <input
-                      id="maya-reference-id"
-                      type="text"
-                      value={transactionReference}
-                      onChange={(event) =>
-                        setTransactionReference(event.target.value)
-                      }
-                      maxLength={64}
-                      autoComplete="off"
-                      placeholder="Helps verify against Maya"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="maya-private-note"
-                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5e4b51]"
-                    >
-                      Private Note (optional)
-                    </label>
-                    <input
-                      id="maya-private-note"
-                      type="text"
-                      value={supporterNote}
-                      onChange={(event) => setSupporterNote(event.target.value)}
-                      maxLength={280}
-                      placeholder="Only visible to the developer"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
-                    />
-                  </div>
+                {/* Optional Private Note */}
+                <div>
+                  <label
+                    htmlFor="maya-private-note"
+                    className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5e4b51]"
+                  >
+                    Private Note (optional)
+                  </label>
+                  <input
+                    id="maya-private-note"
+                    type="text"
+                    value={supporterNote}
+                    onChange={(event) => setSupporterNote(event.target.value)}
+                    maxLength={280}
+                    placeholder="Only visible to the developer"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                  />
                 </div>
 
                 {/* EVERLETTER Garden Consent */}
@@ -601,7 +529,7 @@ export function DeveloperSupportWidget() {
                           if (error) setError(null);
                         }}
                         placeholder="e.g. yannie"
-                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/45 bg-white px-3 py-2 text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/45 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none focus:ring-2 focus:ring-[#b8536b]/25"
                       />
                     </div>
                   )}
@@ -616,29 +544,15 @@ export function DeveloperSupportWidget() {
                   <span>{SUPPORT_COPY.nonVerificationDisclaimer}</span>
                 </div>
 
-                {/* Back / Close / I've sent my support */}
+                {/* Close / I've sent my support */}
                 <div className="flex flex-col-reverse gap-2.5 border-t border-[#c8a26b]/20 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setModalStep("amount");
-                      }}
-                      className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-white px-4 py-2 text-sm font-semibold text-[#5e4b51] hover:text-[#2d1f24] sm:flex-none"
-                    >
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>Back</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleCloseModal}
-                      className="inline-flex min-h-[46px] flex-1 items-center justify-center rounded-full border border-[#c8a26b]/45 bg-white px-4 py-2 text-sm font-semibold text-[#5e4b51] hover:text-[#2d1f24] sm:flex-none"
-                    >
-                      Close
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCloseModal}
+                    className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#c8a26b]/45 bg-white px-5 py-2 text-sm font-semibold text-[#5e4b51] hover:text-[#2d1f24]"
+                  >
+                    Close
+                  </button>
 
                   <button
                     type="submit"
@@ -656,7 +570,7 @@ export function DeveloperSupportWidget() {
               </form>
             )}
 
-            {/* STEP 3: Thank-You Confirmation State (Still PENDING until manual verification) */}
+            {/* STEP 2: Thank-You Confirmation State (Still PENDING until manual verification) */}
             {modalStep === "thank-you" && (
               <div className="mt-6 space-y-5 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#eef3ec] text-[#3f503c]">

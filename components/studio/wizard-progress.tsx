@@ -33,7 +33,7 @@ export function WizardProgress({
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   return (
-    <div className="rounded-3xl border border-[#c8a26b]/35 bg-[#fcf8f3] p-4 sm:p-6 letter-card-shadow">
+    <div className="rounded-3xl border border-[#c8a26b]/35 bg-[#fffcf8] p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -41,9 +41,14 @@ export function WizardProgress({
               {copy.stepOf(currentStep, stages.length)}
             </span>
             {activeStage.optional && (
-              <span className="rounded-full border border-[#c8a26b]/40 bg-[#fdf6ef] px-2.5 py-0.5 text-[11px] font-semibold text-[#8d5836]">
-                {copy.optionalBadge}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-[#c8a26b]">
+                  ·
+                </span>
+                <span className="text-xs font-medium text-[#8d5836]">
+                  {copy.optionalBadge}
+                </span>
+              </>
             )}
           </div>
           <h2 className="font-display mt-1 text-2xl font-semibold text-[#2d1f24] sm:text-3xl">
@@ -54,7 +59,7 @@ export function WizardProgress({
         <div className="flex flex-wrap items-center gap-2">
           <div
             aria-live="polite"
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#c8a26b]/30 bg-[#f6efe6]/80 px-3 py-1 text-xs font-medium text-[#5e4b51]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#c8a26b]/30 bg-[#f6efe6]/80 px-3 py-1 text-xs font-medium text-[#5e4b51]"
           >
             {syncState === "saving" && (
               <>
@@ -87,21 +92,21 @@ export function WizardProgress({
 
           {onStartFresh &&
             (confirmingReset ? (
-              <div className="inline-flex items-center gap-1 rounded-full border border-[#9b3b54]/45 bg-[#fdf3f4] p-0.5">
+              <div className="inline-flex items-center gap-1 rounded-xl border border-[#9b3b54]/45 bg-[#fdf3f4] p-0.5">
                 <button
                   type="button"
                   onClick={() => {
                     setConfirmingReset(false);
                     onStartFresh();
                   }}
-                  className="min-h-[32px] rounded-full bg-[#9b3b54] px-3 py-1 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41]"
+                  className="min-h-[40px] rounded-lg bg-[#9b3b54] px-3 py-1 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41]"
                 >
                   {copy.startFreshConfirm}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingReset(false)}
-                  className="min-h-[32px] rounded-full px-2.5 py-1 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
+                  className="min-h-[40px] rounded-lg px-2.5 py-1 text-xs font-medium text-[#5e4b51] hover:text-[#2d1f24]"
                 >
                   {copy.startFreshCancel}
                 </button>
@@ -110,9 +115,9 @@ export function WizardProgress({
               <button
                 type="button"
                 onClick={() => setConfirmingReset(true)}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#c8a26b]/35 bg-white px-3 py-1 text-xs font-medium text-[#5e4b51] transition-colors hover:border-[#9b3b54]/45 hover:text-[#2d1f24]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#c8a26b]/35 bg-white px-3.5 py-1.5 text-xs font-medium text-[#5e4b51] transition-colors hover:border-[#9b3b54]/45 hover:text-[#2d1f24]"
               >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copy.startFreshBtn}</span>
               </button>
             ))}
@@ -121,9 +126,9 @@ export function WizardProgress({
             <button
               type="button"
               onClick={onEnter3DRoom}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#9b3b54]/35 bg-[#fdf3f4] px-3 py-1 text-xs font-semibold text-[#7c2b41] transition-colors hover:bg-[#f7dfe3]/60"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#9b3b54]/35 bg-[#fdf3f4] px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] transition-colors hover:bg-[#f7dfe3]/60"
             >
-              <Box className="h-3 w-3" aria-hidden="true" />
+              <Box className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.writingRoom.enter3DRoom}</span>
             </button>
           )}
@@ -139,7 +144,7 @@ export function WizardProgress({
         aria-valuenow={currentStep}
         aria-valuemin={1}
         aria-valuemax={stages.length}
-        className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#f3e5d6]"
+        className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#f3e5d6]"
       >
         <div
           className="h-full rounded-full bg-gradient-to-r from-[#b8536b] via-[#9b3b54] to-[#c8a26b] transition-all duration-300 motion-reduce:transition-none"
@@ -147,7 +152,7 @@ export function WizardProgress({
         />
       </div>
 
-      {/* Stage Navigation Pills */}
+      {/* Stage Navigation Steps */}
       <nav aria-label={copy.stepsAria} className="mt-4">
         <ol className="flex gap-2 overflow-x-auto pb-1">
           {stages.map((stage) => {
@@ -162,16 +167,16 @@ export function WizardProgress({
                   disabled={!isVisited && !isCurrent}
                   onClick={() => onSelectStep(stage.step)}
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                     isCurrent
-                      ? "bg-[#9b3b54] text-[#fcf8f3] shadow-sm"
+                      ? "bg-[#9b3b54] text-[#fcf8f3]"
                       : isVisited
                         ? "border border-[#c8a26b]/45 bg-[#fdf6ef] text-[#2d1f24] hover:border-[#9b3b54]/50 hover:bg-[#f7dfe3]/50"
                         : "cursor-not-allowed border border-[#c8a26b]/20 bg-[#f6efe6]/50 text-[#856f76]/75"
                   }`}
                 >
                   <span
-                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                    className={`flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold tabular-nums ${
                       isCurrent
                         ? "bg-[#fcf8f3]/20 text-[#fcf8f3]"
                         : isCompleted

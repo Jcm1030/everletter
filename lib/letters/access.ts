@@ -13,6 +13,10 @@ import {
   verifyUnlockCookieValue,
 } from "@/lib/letters/passcode";
 import {
+  attachShareTokenToMediaItems,
+  attachShareTokenToPhotos,
+} from "@/lib/letters/media-config";
+import {
   isSafeMediaUrl,
   type LetterAccessResult,
   type LetterMusic,
@@ -239,7 +243,7 @@ export async function resolveLetterByToken(
     const { data: tableData, error } = await queryClient
       .from("letters")
       .select(
-        "id, share_token, status, occasion, sender_display_name, recipient_salutation, closing_line, body, paper_tone, theme_config, interactive_elements, photos, media_items, music_provider, music_url, track_interactions, scheduled_at, expires_at, password_hash"
+        "id, share_token, status, delivery_status, occasion, sender_display_name, recipient_salutation, closing_line, body, paper_tone, theme_config, interactive_elements, photos, media_items, allow_media_downloads, music_provider, music_url, track_interactions, notify_on_open, scheduled_at, expires_at, password_hash"
       )
       .eq("share_token", cleanToken)
       .maybeSingle();
@@ -269,7 +273,18 @@ export async function resolveLetterByToken(
       }
     }
 
-    if (lookupError || !data || data.status === "draft") {
+    const deliveryStatus =
+      data && typeof data.delivery_status === "string"
+        ? data.delivery_status
+        : null;
+
+    if (
+      lookupError ||
+      !data ||
+      data.status === "draft" ||
+      deliveryStatus === "draft" ||
+      deliveryStatus === "cancelled"
+    ) {
       return {
         status: "unavailable",
         reason: "not_found",
@@ -279,10 +294,13 @@ export async function resolveLetterByToken(
 
     const now = Date.now();
 
-    // Never reveal scheduled letters before their delivery time
+    // Never reveal scheduled/processing/failed letters or letters whose delivery time has not arrived
     if (
-      typeof data.scheduled_at === "string" &&
-      Date.parse(data.scheduled_at) > now
+      deliveryStatus === "scheduled" ||
+      deliveryStatus === "processing" ||
+      deliveryStatus === "failed" ||
+      (typeof data.scheduled_at === "string" &&
+        Date.parse(data.scheduled_at) > now)
     ) {
       return {
         status: "unavailable",
@@ -354,6 +372,15 @@ export async function resolveLetterByToken(
     const paperTone = normalizePaperTone(data.paper_tone ?? theme.paperTone);
     const resolvedTheme = { ...theme, paperTone };
 
+    const grantedPhotos = attachShareTokenToPhotos(
+      sanitizePhotos(data.photos),
+      cleanToken
+    );
+    const grantedMediaItems = attachShareTokenToMediaItems(
+      sanitizeMediaItems(data.media_items, { allowBlob: false }),
+      cleanToken
+    );
+
     return {
       status: "granted",
       isPreviewShowcase: false,
@@ -384,12 +411,14 @@ export async function resolveLetterByToken(
         }),
         paperTone,
         body: typeof data.body === "string" ? data.body : "",
-        photos: sanitizePhotos(data.photos),
-        mediaItems: sanitizeMediaItems(data.media_items, { allowBlob: false }),
+        photos: grantedPhotos,
+        mediaItems: grantedMediaItems,
+        allowMediaDownloads: data.allow_media_downloads !== false,
         music: validatedMusic,
         theme: resolvedTheme,
         interactiveElements: sanitizeInteractiveElements(data.interactive_elements),
         trackInteractions: Boolean(data.track_interactions),
+        notifyOnOpen: Boolean(data.notify_on_open),
       },
     };
   } catch {

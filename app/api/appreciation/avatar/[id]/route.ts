@@ -6,6 +6,7 @@ import {
   constantTimeHashMatches,
   detectImageMimeFromMagicBytes,
   extractManageToken,
+  isOwnedSupporterAvatarPath,
   SUPPORTER_AVATAR_BUCKET,
 } from "@/lib/support/appreciation-server";
 
@@ -92,6 +93,16 @@ export async function GET(
     return NextResponse.json({ error: "Portrait access denied." }, { status: 403 });
   }
 
+  if (
+    !isOwnedSupporterAvatarPath({
+      path: typeof profile.avatar_image_path === "string" ? profile.avatar_image_path : null,
+      profileId: String(profile.id),
+      userId: typeof profile.user_id === "string" ? profile.user_id : null,
+    })
+  ) {
+    return NextResponse.json({ error: "Portrait access denied." }, { status: 403 });
+  }
+
   const { data: fileBlob, error: downloadError } = await admin.storage
     .from(SUPPORTER_AVATAR_BUCKET)
     .download(profile.avatar_image_path);
@@ -113,9 +124,10 @@ export async function GET(
     headers: {
       "Content-Type": contentType,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": isPubliclyVisible
-        ? "public, max-age=120, stale-while-revalidate=300"
-        : "private, no-store",
+      "Cache-Control": "private, no-store, max-age=0",
+      Pragma: "no-cache",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Resource-Policy": "same-origin",
     },
   });
 }

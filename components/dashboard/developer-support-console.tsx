@@ -164,7 +164,7 @@ export function DeveloperSupportConsole({
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <div className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
               <span className="rounded-full border border-[#c8a26b]/45 bg-[#fcf8f3] px-3 py-1.5 text-[#7c5c2e]">
                 Pending: {pendingCount}
               </span>
@@ -184,7 +184,7 @@ export function DeveloperSupportConsole({
                   key={tab}
                   type="button"
                   onClick={() => setFilter(tab)}
-                  className={`min-h-[40px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                     filter === tab
                       ? "bg-[#9b3b54] text-[#fcf8f3]"
                       : "border border-[#c8a26b]/35 bg-[#fcf8f3] text-[#5e4b51] hover:border-[#9b3b54]/45"
@@ -241,7 +241,7 @@ export function DeveloperSupportConsole({
                         <span>{item.status}</span>
                       </span>
 
-                      <span className="text-xs text-[#856f76]">
+                      <span className="text-xs text-[#856f76] tabular-nums">
                         {new Date(item.createdAt).toLocaleString()}
                       </span>
                     </div>
@@ -311,7 +311,7 @@ export function DeveloperSupportConsole({
                       }
                       maxLength={280}
                       placeholder="Optional verification note..."
-                      className="min-h-[44px] flex-1 rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-xs text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
+                      className="min-h-[44px] flex-1 rounded-xl border border-[#c8a26b]/40 bg-white px-3.5 py-2 text-base sm:text-sm text-[#2d1f24] focus:border-[#9b3b54] focus:outline-none"
                     />
 
                     <div className="flex items-center gap-2">

@@ -9,7 +9,7 @@ export function SupportTriggerButton({ label }: { label: string }) {
           window.dispatchEvent(new CustomEvent("everletter:open-support"));
         }
       }}
-      className="text-left text-sm text-[#5e4b51] transition-colors hover:text-[#2d1f24] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8536b] rounded-sm"
+      className="el-focus-ring inline-flex min-h-[44px] items-center rounded-sm text-left text-sm text-[#57444a] transition-colors hover:text-[#2d1f24]"
     >
       {label}
     </button>

@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
-  isSameOriginRequest,
   mapSupporterProfileRow,
   resolveSupporterProfileAccess,
 } from "@/lib/support/appreciation-server";
@@ -22,11 +30,25 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json(
-      { error: "Cross-origin profile update rejected." },
-      { status: 403 }
-    );
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "appreciation_profile_ip",
+      keyParts: [clientIp],
+      limit: 30,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many profile updates recently. Please try again later.",
+    });
   }
 
   let rawBody: unknown;

@@ -10,8 +10,18 @@ import {
   sanitizePlainText,
   sanitizeThemeConfig,
 } from "@/lib/experiences/validation";
-import type { LetterDraftPayload, LetterRecordStatus, LetterSummaryRecord } from "@/lib/letters/types";
+import {
+  isValidTimeZone,
+  localDateTimeInputToUtcIso,
+} from "@/lib/letters/timezone";
+import type {
+  LetterDeliveryStatus,
+  LetterDraftPayload,
+  LetterRecordStatus,
+  LetterSummaryRecord,
+} from "@/lib/letters/types";
 import { parseMusicLink, type MusicProvider } from "@/lib/music/links";
+import { isValidNotificationEmail } from "@/lib/notifications/email";
 import { OCCASION_CATEGORIES } from "@/lib/occasions";
 
 const UUID_PATTERN =
@@ -715,6 +725,7 @@ export function validateBeforeSending(
   draft: {
     occasionSlug: string;
     recipientName?: string;
+    recipientEmail?: string | null;
     recipient: string;
     sender: string;
     isAnonymous?: boolean;
@@ -771,13 +782,23 @@ export function validateBeforeSending(
     );
   }
 
-  if (draft.letterPassword && draft.letterPassword.trim().length > 0) {
-    const trimmedPwd = draft.letterPassword.trim();
-    if (trimmedPwd.length < 4 || trimmedPwd.length > 64) {
+  if (draft.recipientEmail && draft.recipientEmail.trim().length > 0) {
+    if (!isValidNotificationEmail(draft.recipientEmail)) {
       errors.push(
         locale === "fil"
-          ? "Ang opsyonal na passcode ay dapat 4 hanggang 64 na karakter."
-          : "Optional passcode must be 4 to 64 characters."
+          ? "Hindi wasto ang opsyonal na email ng tatanggap."
+          : "Optional recipient email address is invalid."
+      );
+    }
+  }
+
+  if (draft.letterPassword && draft.letterPassword.trim().length > 0) {
+    const trimmedPwd = draft.letterPassword.trim();
+    if (trimmedPwd.length < 8 || trimmedPwd.length > 64) {
+      errors.push(
+        locale === "fil"
+          ? "Ang opsyonal na passcode ay dapat 8 hanggang 64 na karakter."
+          : "Optional passcode must be 8 to 64 characters."
       );
     }
   }
@@ -825,6 +846,7 @@ export interface SanitizedGuidedLetterPayload {
   creationMode: CreationMode;
   presetSlug: string | null;
   recipientName: string;
+  recipientEmail: string | null;
   recipient: string;
   body: string;
   closing: string;
@@ -833,10 +855,15 @@ export interface SanitizedGuidedLetterPayload {
   theme: ExperienceTheme;
   interactiveElements: InteractiveElement[];
   mediaItems: ExperienceMediaItem[];
+  allowMediaDownloads: boolean;
   musicProvider: MusicProvider | null;
   musicUrl: string | null;
   trackInteractions: boolean;
   notifyOnOpen: boolean;
+  notifyRecipientOnDelivery: boolean;
+  notifySenderOnDelivery: boolean;
+  notifyOnDeliveryFailure: boolean;
+  senderTimezone: string;
   scheduledAt: string | null;
   expiresAt: string | null;
   letterPassword: string | null;
@@ -901,6 +928,19 @@ export function sanitizeGuidedLetterPayload(
     ? rawSender || "Someone who cares"
     : rawSender;
 
+  let recipientEmail: string | null = null;
+  if (typeof record.recipientEmail === "string" && record.recipientEmail.trim()) {
+    const trimmedEmail = record.recipientEmail.trim();
+    if (!isValidNotificationEmail(trimmedEmail)) {
+      return { valid: false, error: "Recipient email address is invalid." };
+    }
+    recipientEmail = trimmedEmail;
+  }
+
+  const rawTimezone =
+    typeof record.senderTimezone === "string" ? record.senderTimezone.trim() : "";
+  const senderTimezone = isValidTimeZone(rawTimezone) ? rawTimezone : "UTC";
+
   const theme = sanitizeThemeConfig(record.theme);
   const interactiveElements = sanitizeInteractiveElements(
     record.interactiveElements
@@ -922,20 +962,26 @@ export function sanitizeGuidedLetterPayload(
 
   let scheduledAt: string | null = null;
   if (typeof record.scheduledAt === "string" && record.scheduledAt.trim()) {
-    const ts = Date.parse(record.scheduledAt.trim());
-    if (Number.isNaN(ts)) {
+    const converted = localDateTimeInputToUtcIso(
+      record.scheduledAt.trim(),
+      senderTimezone
+    );
+    if (!converted) {
       return { valid: false, error: "Invalid scheduled delivery date." };
     }
-    scheduledAt = new Date(ts).toISOString();
+    scheduledAt = converted;
   }
 
   let expiresAt: string | null = null;
   if (typeof record.expiresAt === "string" && record.expiresAt.trim()) {
-    const ts = Date.parse(record.expiresAt.trim());
-    if (Number.isNaN(ts)) {
+    const converted = localDateTimeInputToUtcIso(
+      record.expiresAt.trim(),
+      senderTimezone
+    );
+    if (!converted) {
       return { valid: false, error: "Invalid expiration date." };
     }
-    expiresAt = new Date(ts).toISOString();
+    expiresAt = converted;
   }
 
   let letterPassword: string | null = null;
@@ -944,10 +990,10 @@ export function sanitizeGuidedLetterPayload(
     record.letterPassword.trim().length > 0
   ) {
     const pwd = record.letterPassword.trim();
-    if (pwd.length < 4 || pwd.length > 64) {
+    if (pwd.length < 8 || pwd.length > 64) {
       return {
         valid: false,
-        error: "Letter password must be between 4 and 64 characters.",
+        error: "Letter password must be between 8 and 64 characters.",
       };
     }
     letterPassword = pwd;
@@ -959,6 +1005,7 @@ export function sanitizeGuidedLetterPayload(
     const errors = validateBeforeSending({
       occasionSlug: matchedOccasion.slug,
       recipientName,
+      recipientEmail,
       recipient,
       sender,
       isAnonymous,
@@ -985,6 +1032,7 @@ export function sanitizeGuidedLetterPayload(
       creationMode,
       presetSlug,
       recipientName,
+      recipientEmail,
       recipient: recipient || (recipientName ? `Dear ${recipientName},` : "Dearest,"),
       body,
       closing,
@@ -993,10 +1041,15 @@ export function sanitizeGuidedLetterPayload(
       theme,
       interactiveElements,
       mediaItems,
+      allowMediaDownloads: record.allowMediaDownloads !== false,
       musicProvider,
       musicUrl,
       trackInteractions: Boolean(record.trackInteractions),
       notifyOnOpen: Boolean(record.notifyOnOpen),
+      notifyRecipientOnDelivery: record.notifyRecipientOnDelivery !== false,
+      notifySenderOnDelivery: record.notifySenderOnDelivery !== false,
+      notifyOnDeliveryFailure: record.notifyOnDeliveryFailure !== false,
+      senderTimezone,
       scheduledAt,
       expiresAt,
       letterPassword,
@@ -1005,12 +1058,39 @@ export function sanitizeGuidedLetterPayload(
   };
 }
 
+function resolveRowDeliveryStatus(
+  row: Record<string, unknown>,
+  status: LetterRecordStatus
+): LetterDeliveryStatus {
+  const raw = row.delivery_status;
+  if (
+    raw === "draft" ||
+    raw === "scheduled" ||
+    raw === "processing" ||
+    raw === "delivered" ||
+    raw === "failed" ||
+    raw === "cancelled"
+  ) {
+    return raw;
+  }
+  if (status === "draft") return "draft";
+  if (
+    typeof row.scheduled_at === "string" &&
+    Date.parse(row.scheduled_at) > Date.now()
+  ) {
+    return "scheduled";
+  }
+  return "delivered";
+}
+
 export function mapLetterRowToDraftPayload(
   row: Record<string, unknown>
 ): LetterDraftPayload {
   const theme = sanitizeThemeConfig(row.theme_config);
   const musicUrl = typeof row.music_url === "string" ? row.music_url : null;
   const parsedMusic = musicUrl ? parseMusicLink(musicUrl) : null;
+  const status: LetterRecordStatus = row.status === "sent" ? "sent" : "draft";
+  const deliveryStatus = resolveRowDeliveryStatus(row, status);
 
   return {
     id: String(row.id),
@@ -1018,7 +1098,8 @@ export function mapLetterRowToDraftPayload(
       typeof row.client_draft_key === "string" ? row.client_draft_key : undefined,
     wizardStep:
       typeof row.wizard_step === "number" ? row.wizard_step : 1,
-    status: row.status === "sent" ? "sent" : "draft",
+    status,
+    deliveryStatus,
     shareToken:
       typeof row.share_token === "string" ? row.share_token : null,
     occasionSlug:
@@ -1029,6 +1110,8 @@ export function mapLetterRowToDraftPayload(
     paperTone: theme.paperTone,
     recipientName:
       typeof row.recipient_name === "string" ? row.recipient_name : "",
+    recipientEmail:
+      typeof row.recipient_email === "string" ? row.recipient_email : null,
     recipient:
       typeof row.recipient_salutation === "string"
         ? row.recipient_salutation
@@ -1046,14 +1129,30 @@ export function mapLetterRowToDraftPayload(
     theme,
     interactiveElements: sanitizeInteractiveElements(row.interactive_elements),
     mediaItems: sanitizeMediaItems(row.media_items, { allowBlob: false }),
+    allowMediaDownloads: row.allow_media_downloads !== false,
     musicProvider:
       parsedMusic && parsedMusic.valid ? parsedMusic.link.provider : null,
     musicUrl:
       parsedMusic && parsedMusic.valid ? parsedMusic.link.originalUrl : null,
     trackInteractions: Boolean(row.track_interactions),
     notifyOnOpen: Boolean(row.notify_on_open),
+    notifyRecipientOnDelivery: row.notify_recipient_on_delivery !== false,
+    notifySenderOnDelivery: row.notify_sender_on_delivery !== false,
+    notifyOnDeliveryFailure: row.notify_on_delivery_failure !== false,
+    senderTimezone:
+      typeof row.sender_timezone === "string" && isValidTimeZone(row.sender_timezone)
+        ? row.sender_timezone
+        : "UTC",
     scheduledAt: typeof row.scheduled_at === "string" ? row.scheduled_at : null,
     expiresAt: typeof row.expires_at === "string" ? row.expires_at : null,
+    deliveredAt: typeof row.delivered_at === "string" ? row.delivered_at : null,
+    failedAt: typeof row.failed_at === "string" ? row.failed_at : null,
+    cancelledAt: typeof row.cancelled_at === "string" ? row.cancelled_at : null,
+    openedAt: typeof row.opened_at === "string" ? row.opened_at : null,
+    lastDeliveryError:
+      typeof row.last_delivery_error === "string"
+        ? row.last_delivery_error
+        : null,
     hasPassword: Boolean(row.password_hash),
   };
 }
@@ -1062,12 +1161,14 @@ export function mapLetterRowToSummary(
   row: Record<string, unknown>
 ): LetterSummaryRecord {
   const status: LetterRecordStatus = row.status === "sent" ? "sent" : "draft";
+  const deliveryStatus = resolveRowDeliveryStatus(row, status);
   return {
     id: String(row.id),
     clientDraftKey:
       typeof row.client_draft_key === "string" ? row.client_draft_key : null,
     shareToken: typeof row.share_token === "string" ? row.share_token : "",
     status,
+    deliveryStatus,
     wizardStep: typeof row.wizard_step === "number" ? row.wizard_step : 1,
     occasionSlug:
       typeof row.occasion_slug === "string" ? row.occasion_slug : "romantic-love",
@@ -1075,6 +1176,8 @@ export function mapLetterRowToSummary(
       typeof row.occasion === "string" ? row.occasion : "Romantic & Love",
     recipientName:
       typeof row.recipient_name === "string" ? row.recipient_name : "",
+    recipientEmail:
+      typeof row.recipient_email === "string" ? row.recipient_email : null,
     recipient:
       typeof row.recipient_salutation === "string"
         ? row.recipient_salutation
@@ -1085,9 +1188,21 @@ export function mapLetterRowToSummary(
         : "Someone who cares",
     isAnonymous: Boolean(row.is_anonymous),
     hasPassword: Boolean(row.password_hash),
+    senderTimezone:
+      typeof row.sender_timezone === "string" && isValidTimeZone(row.sender_timezone)
+        ? row.sender_timezone
+        : null,
     scheduledAt: typeof row.scheduled_at === "string" ? row.scheduled_at : null,
     expiresAt: typeof row.expires_at === "string" ? row.expires_at : null,
     sentAt: typeof row.sent_at === "string" ? row.sent_at : null,
+    deliveredAt: typeof row.delivered_at === "string" ? row.delivered_at : null,
+    failedAt: typeof row.failed_at === "string" ? row.failed_at : null,
+    cancelledAt: typeof row.cancelled_at === "string" ? row.cancelled_at : null,
+    openedAt: typeof row.opened_at === "string" ? row.opened_at : null,
+    lastDeliveryError:
+      typeof row.last_delivery_error === "string"
+        ? row.last_delivery_error
+        : null,
     updatedAt:
       typeof row.updated_at === "string"
         ? row.updated_at

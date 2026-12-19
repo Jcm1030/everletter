@@ -1,4 +1,13 @@
 import { NextResponse } from "next/server";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { isEverletterDeveloper } from "@/lib/support/auth";
 import {
@@ -9,32 +18,23 @@ import {
 const SUBMISSION_SELECT_COLUMNS =
   "id, payment_channel, transaction_reference, amount_php, supporter_note, show_in_garden, garden_display_name, status, verification_note, verified_at, created_at";
 
-function isSameOriginIfPresent(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) {
-    return true;
+export async function GET(request: Request) {
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "support_verify_read_ip",
+      keyParts: [clientIp],
+      limit: 60,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many developer console requests. Please try again later.",
+    });
   }
 
-  try {
-    const originHost = new URL(origin).host;
-    const forwardedHost = request.headers.get("x-forwarded-host");
-    const host = forwardedHost || request.headers.get("host");
-    if (host && originHost === host) {
-      return true;
-    }
-
-    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    if (configuredSiteUrl) {
-      return originHost === new URL(configuredSiteUrl).host;
-    }
-
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-export async function GET() {
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
@@ -91,11 +91,25 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  if (!isSameOriginIfPresent(request)) {
-    return NextResponse.json(
-      { error: "Cross-origin verification request rejected." },
-      { status: 403 }
-    );
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "support_verify_write_ip",
+      keyParts: [clientIp],
+      limit: 60,
+      windowSeconds: 3600,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many verification requests recently. Please try again later.",
+    });
   }
 
   let rawBody: unknown;

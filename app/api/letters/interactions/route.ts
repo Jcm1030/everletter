@@ -1,9 +1,19 @@
 import { NextResponse } from "next/server";
 import { sanitizeInteractionInput } from "@/lib/experiences/validation";
+import { recordFirstOpenAndNotifySender } from "@/lib/letters/delivery";
 import {
   readUnlockCookie,
   verifyUnlockCookieValue,
 } from "@/lib/letters/passcode";
+import {
+  csrfForbiddenResponse,
+  verifySameOriginAndJsonRequest,
+} from "@/lib/security/csrf";
+import {
+  enforceRateLimitPolicies,
+  getClientIpFromRequest,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -11,6 +21,11 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -29,6 +44,29 @@ export async function POST(request: Request) {
     );
   }
 
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "interact_token",
+      keyParts: [clientIp, parsed.data.shareToken],
+      limit: 30,
+      windowSeconds: 60,
+    },
+    {
+      namespace: "interact_ip",
+      keyParts: [clientIp],
+      limit: 60,
+      windowSeconds: 60,
+    },
+  ]);
+
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      recorded: false,
+      error: "Too many interaction requests. Please slow down briefly.",
+    });
+  }
+
   const adminSupabase = getSupabaseAdminClient();
   const serverSupabase = adminSupabase ? null : await getSupabaseServerClient();
   const lookupClient = adminSupabase ?? serverSupabase;
@@ -44,7 +82,7 @@ export async function POST(request: Request) {
     const { data: tableLetter, error: tableLookupError } = await lookupClient
       .from("letters")
       .select(
-        "id, status, track_interactions, scheduled_at, expires_at, password_hash"
+        "id, user_id, share_token, status, delivery_status, delivery_cycle, occasion, sender_display_name, is_anonymous, sender_timezone, track_interactions, notify_on_open, opened_at, scheduled_at, expires_at, password_hash"
       )
       .eq("share_token", parsed.data.shareToken)
       .maybeSingle();
@@ -72,7 +110,18 @@ export async function POST(request: Request) {
       }
     }
 
-    if (lookupError || !letter || letter.status === "draft") {
+    const deliveryStatus =
+      letter && typeof letter.delivery_status === "string"
+        ? letter.delivery_status
+        : null;
+
+    if (
+      lookupError ||
+      !letter ||
+      letter.status === "draft" ||
+      deliveryStatus === "draft" ||
+      deliveryStatus === "cancelled"
+    ) {
       return NextResponse.json(
         { recorded: false, error: "Letter not found." },
         { status: 404 }
@@ -81,8 +130,11 @@ export async function POST(request: Request) {
 
     const now = Date.now();
     if (
-      typeof letter.scheduled_at === "string" &&
-      Date.parse(letter.scheduled_at) > now
+      deliveryStatus === "scheduled" ||
+      deliveryStatus === "processing" ||
+      deliveryStatus === "failed" ||
+      (typeof letter.scheduled_at === "string" &&
+        Date.parse(letter.scheduled_at) > now)
     ) {
       return NextResponse.json(
         { recorded: false, error: "Letter is not yet available." },
@@ -125,7 +177,49 @@ export async function POST(request: Request) {
       }
     }
 
+    const isOpenEvent = parsed.data.interactionKind === "letter_opened";
+    const notifyOnOpen = Boolean(letter.notify_on_open);
+
+    if (isOpenEvent && notifyOnOpen && adminSupabase && typeof letter.user_id === "string") {
+      try {
+        await recordFirstOpenAndNotifySender(adminSupabase, {
+          id: String(letter.id),
+          user_id: letter.user_id,
+          share_token: String(letter.share_token ?? parsed.data.shareToken),
+          delivery_status: deliveryStatus,
+          scheduled_at:
+            typeof letter.scheduled_at === "string"
+              ? letter.scheduled_at
+              : null,
+          delivery_cycle:
+            typeof letter.delivery_cycle === "number" ? letter.delivery_cycle : 1,
+          sender_display_name:
+            typeof letter.sender_display_name === "string"
+              ? letter.sender_display_name
+              : null,
+          is_anonymous: Boolean(letter.is_anonymous),
+          occasion: typeof letter.occasion === "string" ? letter.occasion : null,
+          sender_timezone:
+            typeof letter.sender_timezone === "string"
+              ? letter.sender_timezone
+              : null,
+          notify_on_open: true,
+          opened_at:
+            typeof letter.opened_at === "string" ? letter.opened_at : null,
+        });
+      } catch {
+        // Non-fatal notification failure; never block recipient interaction response
+      }
+    }
+
     if (!letter.track_interactions) {
+      if (isOpenEvent && notifyOnOpen) {
+        return NextResponse.json(
+          { recorded: false, openNotified: true },
+          { status: 200 }
+        );
+      }
+
       return NextResponse.json(
         {
           recorded: false,

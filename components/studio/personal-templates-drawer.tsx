@@ -166,7 +166,7 @@ export function PersonalTemplatesDrawer({
           maxLength={100}
           aria-label={copy.ariaName}
           placeholder={copy.placeholder}
-          className="min-h-[44px] flex-1 rounded-xl border border-[#c8a26b]/40 bg-[#fcf8f3] px-3.5 py-2 text-sm text-[#2d1f24]"
+          className="min-h-[44px] flex-1 rounded-xl border border-[#c8a26b]/40 bg-[#fcf8f3] px-3.5 py-2 text-base sm:text-sm text-[#2d1f24]"
         />
         <button
           type="button"
@@ -203,7 +203,7 @@ export function PersonalTemplatesDrawer({
                 <button
                   type="button"
                   onClick={() => onApplyTemplate(tpl)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#c8a26b]/45 bg-white px-3 py-1 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[#c8a26b]/45 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
                 >
                   <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{copy.loadBtn}</span>
@@ -212,7 +212,7 @@ export function PersonalTemplatesDrawer({
                   type="button"
                   onClick={() => handleDeleteTemplate(tpl.id)}
                   aria-label={copy.deleteAria(tpl.name)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#9b3b54] hover:bg-[#fdf3f4]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#9b3b54] hover:bg-[#fdf3f4]"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>

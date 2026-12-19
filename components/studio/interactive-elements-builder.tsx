@@ -36,14 +36,13 @@ interface InteractiveElementsBuilderProps {
   onChange: (next: InteractiveElement[]) => void;
 }
 
-const ELEMENT_TYPES: InteractiveElementType[] = [
-  "interactive_message",
-  "question",
-  "scratch_card",
-  "flip_card",
-  "blooming_flower",
-  "gift",
-  "treasure_hunt",
+const ELEMENT_GROUPS: Array<{
+  id: "notes" | "reveals" | "gifts";
+  types: InteractiveElementType[];
+}> = [
+  { id: "notes", types: ["interactive_message", "question"] },
+  { id: "reveals", types: ["scratch_card", "flip_card", "blooming_flower"] },
+  { id: "gifts", types: ["gift", "treasure_hunt"] },
 ];
 
 function ElementTypeIcon({ type }: { type: InteractiveElementType }) {
@@ -123,7 +122,7 @@ export function InteractiveElementsBuilder({
   };
 
   return (
-    <div className="rounded-2xl border border-[#c8a26b]/35 bg-[#f6efe6]/55 p-4 space-y-4">
+    <div className="rounded-3xl border border-[#c8a26b]/35 bg-[#fffcf8] p-4 sm:p-5 space-y-5">
       <div>
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#5e4b51]">
           {copy.heading}
@@ -131,24 +130,40 @@ export function InteractiveElementsBuilder({
         <p className="mt-1 text-xs text-[#856f76]">{copy.subtitle}</p>
       </div>
 
-      {/* Add Element Palette */}
-      <div className="flex flex-wrap gap-2">
-        {ELEMENT_TYPES.map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => handleAdd(type)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#c8a26b]/45 bg-[#fcf8f3] px-3 py-1.5 text-xs font-semibold text-[#5e4b51] transition-colors hover:border-[#9b3b54]/50 hover:text-[#2d1f24]"
-          >
-            <Plus className="h-3.5 w-3.5 text-[#9b3b54]" aria-hidden="true" />
-            <span>{copy.palette[type]}</span>
-          </button>
+      {/* Categorized Add Element Palette */}
+      <div className="space-y-4">
+        {ELEMENT_GROUPS.map((group) => (
+          <div key={group.id} className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7c2b41]">
+              {copy.categories[group.id]}
+            </p>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {group.types.map((type) => (
+                <div
+                  key={type}
+                  className="flex flex-col justify-between rounded-2xl border border-[#c8a26b]/30 bg-[#fcf8f3] p-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleAdd(type)}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#c8a26b]/45 bg-white px-3 py-2 text-xs font-semibold text-[#2d1f24] transition-colors hover:border-[#9b3b54]/50 hover:bg-[#fdf3f4]"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[#9b3b54]" aria-hidden="true" />
+                    <span>{copy.palette[type]}</span>
+                  </button>
+                  <p className="mt-2 text-[11px] leading-snug text-[#5e4b51]">
+                    {copy.categoryDescriptions[type]}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
 
       {/* Element List */}
       {elements.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[#c8a26b]/40 bg-[#fcf8f3]/70 p-3 text-xs text-[#856f76]">
+        <p className="rounded-2xl border border-dashed border-[#c8a26b]/40 bg-[#fcf8f3]/70 p-4 text-xs text-[#856f76]">
           {copy.emptyState}
         </p>
       ) : (
@@ -166,42 +181,49 @@ export function InteractiveElementsBuilder({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={index === 0}
                     onClick={() => handleMove(index, -1)}
                     aria-label={copy.moveUpAria(element.title)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#c8a26b]/30 text-[#5e4b51] hover:bg-[#f6efe6] disabled:opacity-40"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#c8a26b]/30 bg-white text-[#5e4b51] hover:bg-[#f6efe6] disabled:opacity-40"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     disabled={index === elements.length - 1}
                     onClick={() => handleMove(index, 1)}
                     aria-label={copy.moveDownAria(element.title)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#c8a26b]/30 text-[#5e4b51] hover:bg-[#f6efe6] disabled:opacity-40"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#c8a26b]/30 bg-white text-[#5e4b51] hover:bg-[#f6efe6] disabled:opacity-40"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDuplicate(index)}
                     aria-label={copy.duplicateAria(element.title)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#c8a26b]/30 text-[#5e4b51] hover:bg-[#f6efe6]"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#c8a26b]/30 bg-white text-[#5e4b51] hover:bg-[#f6efe6]"
                   >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Copy className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRemove(index)}
                     aria-label={copy.deleteAria(element.title)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#9b3b54]/30 text-[#9b3b54] hover:bg-[#fdf3f4]"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#9b3b54]/30 bg-white text-[#9b3b54] hover:bg-[#fdf3f4]"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-[#c8a26b]/25 bg-[#fffcf8] px-3 py-2 text-[11px] leading-relaxed text-[#5e4b51]">
+                <strong className="font-semibold text-[#7c2b41]">
+                  {copy.recipientDoesPrefix}
+                </strong>{" "}
+                {copy.categoryDescriptions[element.type]}
               </div>
 
               <div>
@@ -215,7 +237,7 @@ export function InteractiveElementsBuilder({
                     handleUpdate(index, { ...element, title: e.target.value })
                   }
                   maxLength={90}
-                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                 />
               </div>
 
@@ -231,7 +253,7 @@ export function InteractiveElementsBuilder({
                       onChange={(e) =>
                         handleUpdate(index, { ...element, prompt: e.target.value })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -244,7 +266,7 @@ export function InteractiveElementsBuilder({
                       onChange={(e) =>
                         handleUpdate(index, { ...element, message: e.target.value })
                       }
-                      className="mt-1 w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                 </div>
@@ -265,7 +287,7 @@ export function InteractiveElementsBuilder({
                           question: e.target.value,
                         })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                   <div>
@@ -284,7 +306,7 @@ export function InteractiveElementsBuilder({
                             .filter(Boolean),
                         })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                     {element.options.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -299,7 +321,7 @@ export function InteractiveElementsBuilder({
                       </div>
                     )}
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-[#5e4b51]">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs text-[#5e4b51]">
                     <input
                       type="checkbox"
                       checked={element.allowCustomReply}
@@ -309,7 +331,7 @@ export function InteractiveElementsBuilder({
                           allowCustomReply: e.target.checked,
                         })
                       }
-                      className="h-4 w-4 accent-[#9b3b54]"
+                      className="h-5 w-5 accent-[#9b3b54]"
                     />
                     <span>{copy.allowCustomReply}</span>
                   </label>
@@ -328,7 +350,7 @@ export function InteractiveElementsBuilder({
                       onChange={(e) =>
                         handleUpdate(index, { ...element, prompt: e.target.value })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                   <div>
@@ -344,7 +366,7 @@ export function InteractiveElementsBuilder({
                           hiddenReveal: e.target.value,
                         })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                 </div>
@@ -365,7 +387,7 @@ export function InteractiveElementsBuilder({
                           frontLabel: e.target.value,
                         })
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                   <div>
@@ -381,7 +403,7 @@ export function InteractiveElementsBuilder({
                           backMessage: e.target.value,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-1.5 text-sm text-[#2d1f24]"
+                      className="mt-1 w-full rounded-xl border border-[#c8a26b]/40 bg-white px-3 py-2 text-base sm:text-sm text-[#2d1f24]"
                     />
                   </div>
                 </div>
