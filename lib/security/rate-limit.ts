@@ -32,10 +32,7 @@ export function clearInMemoryRateLimitsForTest(): void {
 export function getClientIpFromRequest(request: Request): string {
   // Only accept headers set by the hosting edge. Generic forwarding headers
   // are client-spoofable unless a trusted proxy is guaranteed to overwrite them.
-  const candidates = [
-    request.headers.get("x-vercel-forwarded-for"),
-    request.headers.get("cf-connecting-ip"),
-  ];
+  const candidates = [request.headers.get("x-vercel-forwarded-for")];
 
   for (const raw of candidates) {
     if (!raw || typeof raw !== "string") continue;
