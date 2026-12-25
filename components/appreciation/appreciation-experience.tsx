@@ -104,6 +104,20 @@ export function AppreciationExperience({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [directoryOpen, selectedPortraitId]);
 
+  // Remove invite credentials from the visible URL and browser history as soon
+  // as the page hydrates. The profile request below uses the in-memory prop.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const hadCredential =
+      url.searchParams.has("invite") || url.searchParams.has("token");
+    if (!hadCredential) return;
+    url.searchParams.delete("invite");
+    url.searchParams.delete("token");
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, "", nextUrl);
+  }, []);
+
   // Refresh caller profile on client if an HTTP-only cookie session exists and none was hydrated
   useEffect(() => {
     if (initialOwnProfile !== null) return;
