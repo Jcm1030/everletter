@@ -106,17 +106,8 @@ export async function extractManageToken(
     return headerToken.trim();
   }
 
-  try {
-    const url = new URL(request.url);
-    const queryToken =
-      url.searchParams.get("invite") ?? url.searchParams.get("token");
-    if (isValidTokenFormat(queryToken)) {
-      return queryToken.trim();
-    }
-  } catch {
-    // ignore malformed URL
-  }
-
+  // Never accept management credentials from arbitrary API query strings.
+  // Invite URLs are exchanged explicitly by GET /api/appreciation/profile.
   try {
     const cookieStore = await cookies();
     const cookieToken = cookieStore.get(SUPPORTER_MANAGE_COOKIE)?.value;
