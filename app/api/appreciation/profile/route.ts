@@ -10,23 +10,46 @@ import {
 } from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  isValidTokenFormat,
   mapSupporterProfileRow,
   resolveSupporterProfileAccess,
+  SUPPORTER_MANAGE_COOKIE,
 } from "@/lib/support/appreciation-server";
 import { sanitizeAppreciationProfilePatch } from "@/lib/support/appreciation-types";
 
 export async function GET(request: Request) {
-  const access = await resolveSupporterProfileAccess({ request });
+  const url = new URL(request.url);
+  const rawInvite =
+    url.searchParams.get("invite") ?? url.searchParams.get("token");
+  const inviteToken = isValidTokenFormat(rawInvite) ? rawInvite.trim() : null;
+  const access = await resolveSupporterProfileAccess({
+    request,
+    explicitToken: inviteToken,
+  });
   if (!access) {
     return NextResponse.json({ profile: null }, { status: 200 });
   }
 
-  return NextResponse.json(
+  const response = NextResponse.json(
     {
       profile: access.profile,
     },
     { status: 200 }
   );
+
+  // Exchange a one-time invite URL credential for a scoped HttpOnly cookie.
+  // The token is not returned in profile fields or avatar URLs.
+  if (inviteToken && access.via === "token") {
+    response.cookies.set(SUPPORTER_MANAGE_COOKIE, inviteToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/api/appreciation",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+  }
+
+  return response;
 }
 
 export async function PATCH(request: Request) {
