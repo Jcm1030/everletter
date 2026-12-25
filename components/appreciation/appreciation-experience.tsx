@@ -45,6 +45,9 @@ export function AppreciationExperience({
   const [ownProfile, setOwnProfile] = useState<SupporterOwnProfile | null>(
     initialOwnProfile
   );
+  const [manageToken, setManageToken] = useState<string | null>(
+    initialManageToken
+  );
   const [selectedPortraitId, setSelectedPortraitId] = useState<string | null>(
     null
   );
@@ -104,28 +107,51 @@ export function AppreciationExperience({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [directoryOpen, selectedPortraitId]);
 
-  // Remove invite credentials from the visible URL and browser history as soon
-  // as the page hydrates. The profile request below uses the in-memory prop.
+  // Read fragment-based invites only in the browser, then remove credentials
+  // from the address bar and exchange them in a same-origin POST body.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    const hadCredential =
+    const fragment = new URLSearchParams(url.hash.replace(/^#/, ""));
+    const fragmentToken = fragment.get("invite") ?? fragment.get("token");
+    if (fragmentToken) {
+      setManageToken(fragmentToken);
+      setEditorOpen(true);
+      url.hash = "";
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${url.pathname}${url.search}`
+      );
+      return;
+    }
+
+    const hadLegacyCredential =
       url.searchParams.has("invite") || url.searchParams.has("token");
-    if (!hadCredential) return;
-    url.searchParams.delete("invite");
-    url.searchParams.delete("token");
-    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
+    if (hadLegacyCredential) {
+      url.searchParams.delete("invite");
+      url.searchParams.delete("token");
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    }
   }, []);
 
-  // Refresh caller profile on client if an HTTP-only cookie session exists and none was hydrated
+  // Exchange a new or legacy invite token for the scoped HttpOnly cookie.
+  // Existing cookie-based access uses GET and never places credentials in URLs.
   useEffect(() => {
     if (initialOwnProfile !== null) return;
     let active = true;
-    const query = initialManageToken
-      ? `?invite=${encodeURIComponent(initialManageToken)}`
-      : "";
-    fetch(`/api/appreciation/profile${query}`)
+    const profileRequest = manageToken
+      ? fetch("/api/appreciation/profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ manageToken }),
+        })
+      : fetch("/api/appreciation/profile");
+    profileRequest
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { profile?: SupporterOwnProfile | null } | null) => {
         if (!active || !json?.profile) return;
@@ -135,7 +161,7 @@ export function AppreciationExperience({
     return () => {
       active = false;
     };
-  }, [initialOwnProfile, initialManageToken]);
+  }, [initialOwnProfile, manageToken]);
 
   const selectedPortrait = useMemo(
     () => portraits.find((p) => p.id === selectedPortraitId) ?? null,
@@ -536,7 +562,7 @@ export function AppreciationExperience({
       <SupporterProfileEditor
         open={editorOpen}
         initialProfile={ownProfile}
-        manageToken={initialManageToken}
+        manageToken={manageToken}
         onClose={() => {
           setEditorOpen(false);
           studioButtonRef.current?.focus();
