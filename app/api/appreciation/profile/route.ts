@@ -23,7 +23,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ profile: null }, { status: 200 });
   }
 
-  return NextResponse.json({ profile: access.profile }, { status: 200 });
+  return NextResponse.json(
+    { profile: access.profile },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -76,7 +79,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Supporter invite is invalid or expired." }, { status: 401 });
   }
 
-  const response = NextResponse.json({ profile: access.profile }, { status: 200 });
+  const response = NextResponse.json(
+    { profile: access.profile },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
+  );
   response.cookies.set(SUPPORTER_MANAGE_COOKIE, inviteToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
