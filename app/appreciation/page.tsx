@@ -59,7 +59,7 @@ export default async function AppreciationPage({
     <>
       <AppreciationExperience
         initialPortraits={portraits}
-        initialOwnProfile={supporterAccess?.profile ?? null}
+        initialOwnProfile={rawInvite ? null : supporterAccess?.profile ?? null}
         initialManageToken={initialManageToken}
         openEditorInitially={params.studio === "1" || Boolean(rawInvite)}
       />

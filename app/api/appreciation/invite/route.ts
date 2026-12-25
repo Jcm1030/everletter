@@ -136,7 +136,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     {
-      invitePath: `/appreciation?invite=${encodeURIComponent(inviteToken)}`,
+      invitePath: `/appreciation#invite=${encodeURIComponent(inviteToken)}`,
     },
     { status: 200 }
   );

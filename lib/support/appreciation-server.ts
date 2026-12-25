@@ -106,17 +106,8 @@ export async function extractManageToken(
     return headerToken.trim();
   }
 
-  try {
-    const url = new URL(request.url);
-    const queryToken =
-      url.searchParams.get("invite") ?? url.searchParams.get("token");
-    if (isValidTokenFormat(queryToken)) {
-      return queryToken.trim();
-    }
-  } catch {
-    // ignore malformed URL
-  }
-
+  // Never accept management credentials from arbitrary API query strings.
+  // Invite URLs are exchanged explicitly by GET /api/appreciation/profile.
   try {
     const cookieStore = await cookies();
     const cookieToken = cookieStore.get(SUPPORTER_MANAGE_COOKIE)?.value;
@@ -272,10 +263,11 @@ export function mapSupporterProfileRow(
       ? row.avatar_image_path.trim()
       : null;
 
+  // Management credentials are carried by a scoped HttpOnly cookie, never
+  // embedded in image URLs where they could leak through logs or referrers.
+  void viaToken;
   const ownerImageUrl = avatarImagePath
-    ? viaToken
-      ? `/api/appreciation/avatar/${encodeURIComponent(id)}?token=${encodeURIComponent(viaToken)}`
-      : `/api/appreciation/avatar/${encodeURIComponent(id)}`
+    ? `/api/appreciation/avatar/${encodeURIComponent(id)}`
     : null;
 
   return {
