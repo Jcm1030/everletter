@@ -272,10 +272,11 @@ export function mapSupporterProfileRow(
       ? row.avatar_image_path.trim()
       : null;
 
+  // Management credentials are carried by a scoped HttpOnly cookie, never
+  // embedded in image URLs where they could leak through logs or referrers.
+  void viaToken;
   const ownerImageUrl = avatarImagePath
-    ? viaToken
-      ? `/api/appreciation/avatar/${encodeURIComponent(id)}?token=${encodeURIComponent(viaToken)}`
-      : `/api/appreciation/avatar/${encodeURIComponent(id)}`
+    ? `/api/appreciation/avatar/${encodeURIComponent(id)}`
     : null;
 
   return {
