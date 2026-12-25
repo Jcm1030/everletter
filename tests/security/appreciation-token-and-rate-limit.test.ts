@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getClientIpFromRequest } from "@/lib/security/rate-limit";
-import { mapSupporterProfileRow } from "@/lib/support/appreciation-server";
+import {
+  extractManageToken,
+  mapSupporterProfileRow,
+} from "@/lib/support/appreciation-server";
 
 describe("trusted client IP extraction", () => {
   it("uses the Vercel edge address and validates it", () => {
@@ -29,6 +32,15 @@ describe("trusted client IP extraction", () => {
       },
     });
     expect(getClientIpFromRequest(request)).toBe("unknown");
+  });
+});
+
+describe("supporter management credential transport", () => {
+  it("does not accept management credentials from arbitrary API query strings", async () => {
+    const request = new Request(
+      "https://everletter.example/api/appreciation/avatar/66666666-6666-4666-8666-666666666666?token=some-long-management-token-value"
+    );
+    await expect(extractManageToken(request)).resolves.toBeNull();
   });
 });
 
