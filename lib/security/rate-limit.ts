@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -29,18 +30,18 @@ export function clearInMemoryRateLimitsForTest(): void {
 }
 
 export function getClientIpFromRequest(request: Request): string {
+  // Only accept headers set by the hosting edge. Generic forwarding headers
+  // are client-spoofable unless a trusted proxy is guaranteed to overwrite them.
   const candidates = [
     request.headers.get("x-vercel-forwarded-for"),
     request.headers.get("cf-connecting-ip"),
-    request.headers.get("x-forwarded-for"),
-    request.headers.get("x-real-ip"),
   ];
 
   for (const raw of candidates) {
     if (!raw || typeof raw !== "string") continue;
-    const first = raw.split(",")[0]?.trim();
-    if (first && first.length <= 128) {
-      return first;
+    const candidate = raw.split(",")[0]?.trim();
+    if (candidate && candidate.length <= 128 && isIP(candidate) !== 0) {
+      return candidate;
     }
   }
 
