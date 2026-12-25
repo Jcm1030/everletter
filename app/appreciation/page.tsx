@@ -59,8 +59,6 @@ export default async function AppreciationPage({
     <>
       <AppreciationExperience
         initialPortraits={portraits}
-        // Let the client exchange invite credentials for an HttpOnly cookie
-        // before rendering any private avatar URL.
         initialOwnProfile={rawInvite ? null : supporterAccess?.profile ?? null}
         initialManageToken={initialManageToken}
         openEditorInitially={params.studio === "1" || Boolean(rawInvite)}
