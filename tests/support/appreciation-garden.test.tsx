@@ -325,6 +325,8 @@ describe("Garden of Appreciation API routes & authorization", () => {
       )
     );
     expect(ownRes.status).toBe(200);
+    expect(ownRes.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(ownRes.headers.get("set-cookie")).toContain("Path=/api/appreciation");
     const ownJson = (await ownRes.json()) as { profile: SupporterOwnProfile };
     expect(ownJson.profile.verificationStatus).toBe("CONFIRMED");
 
