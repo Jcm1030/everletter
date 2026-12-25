@@ -10,18 +10,12 @@ describe("trusted client IP extraction", () => {
     expect(getClientIpFromRequest(request)).toBe("203.0.113.8");
   });
 
-  it("uses the Cloudflare connecting address", () => {
-    const request = new Request("https://everletter.example/api/test", {
-      headers: { "cf-connecting-ip": "2001:db8::8" },
-    });
-    expect(getClientIpFromRequest(request)).toBe("2001:db8::8");
-  });
-
   it("does not trust generic client-supplied forwarding headers", () => {
     const request = new Request("https://everletter.example/api/test", {
       headers: {
         "x-forwarded-for": "198.51.100.25",
         "x-real-ip": "198.51.100.26",
+        "cf-connecting-ip": "198.51.100.27",
       },
     });
     expect(getClientIpFromRequest(request)).toBe("unknown");
@@ -31,7 +25,7 @@ describe("trusted client IP extraction", () => {
     const request = new Request("https://everletter.example/api/test", {
       headers: {
         "x-vercel-forwarded-for": "attacker-controlled-value",
-        "cf-connecting-ip": "not-an-ip",
+        "cf-connecting-ip": "203.0.113.90",
       },
     });
     expect(getClientIpFromRequest(request)).toBe("unknown");
