@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -40,6 +41,9 @@ function generateSubmissionKey(): string {
 }
 
 export function DeveloperSupportWidget() {
+  const pathname = usePathname();
+  const isCreateRoute =
+    pathname === "/create" || Boolean(pathname?.startsWith("/create/"));
   const mayaConfig = getMayaSupportConfig();
 
   const [bubbleCardOpen, setBubbleCardOpen] = useState(false);
@@ -246,8 +250,18 @@ export function DeveloperSupportWidget() {
       {/* Bottom-right Floating Support Bubble & Compact Card (yields cleanly to active bottom sheets) */}
       {!(hiddenByOverlay && !bubbleCardOpen && !modalOpen) && (
         <div
-          className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6"
-          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+          className={`fixed flex flex-col items-end gap-3 ${
+            isCreateRoute
+              ? `bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 lg:bottom-5 lg:right-5 ${
+                  bubbleCardOpen ? "z-40" : "z-30 lg:z-40"
+                }`
+              : "bottom-4 right-4 z-40 sm:bottom-6 sm:right-6"
+          }`}
+          style={
+            isCreateRoute
+              ? undefined
+              : { paddingBottom: "env(safe-area-inset-bottom, 0px)" }
+          }
         >
           {bubbleCardOpen && (
             <section
@@ -322,23 +336,41 @@ export function DeveloperSupportWidget() {
                 ? "Collapse developer support card"
                 : "Open developer support card"
             }
-            className="group inline-flex min-h-[48px] min-w-[48px] items-center gap-2 rounded-full border border-[#c8a26b]/55 bg-[#fcf8f3]/96 px-3.5 py-2.5 text-xs font-semibold text-[#7c2b41] shadow-lg transition-all hover:border-[#9b3b54]/60 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54]"
+            className={`group relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-full border border-[#c8a26b]/55 bg-[#fcf8f3]/96 text-xs font-semibold text-[#7c2b41] shadow-lg transition-all hover:border-[#9b3b54]/60 hover:bg-[#fdf3f4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9b3b54] ${
+              isCreateRoute ? "h-12 w-12 p-0 2xl:w-auto 2xl:px-3.5 2xl:py-2.5" : "px-3.5 py-2.5"
+            } ${!bubbleCardOpen ? "support-breathe" : ""}`}
             style={{
               boxShadow:
                 "0 12px 28px -8px rgba(45, 31, 36, 0.24), 0 4px 12px -4px rgba(155, 59, 84, 0.2)",
             }}
           >
+            {!bubbleCardOpen && (
+              <span
+                aria-hidden="true"
+                className="support-breathe-ring pointer-events-none absolute inset-0 rounded-full border border-[#b8536b]/45 bg-[#cf7286]/12"
+              />
+            )}
             <span
               aria-hidden="true"
-              className="wax-seal-gradient flex h-7 w-7 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105"
+              className={`wax-seal-gradient relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[#fcf8f3] transition-transform duration-300 group-hover:scale-105 ${
+                !bubbleCardOpen ? "support-heart-breathe" : ""
+              }`}
             >
               <Heart className="h-3.5 w-3.5" fill="currentColor" />
             </span>
             <Flower2
-              className="hidden h-3.5 w-3.5 text-[#c8a26b] sm:inline"
+              className={`relative z-10 hidden h-3.5 w-3.5 text-[#c8a26b] ${
+                isCreateRoute ? "2xl:inline" : "sm:inline"
+              }`}
               aria-hidden="true"
             />
-            <span className="hidden sm:inline">Support</span>
+            <span
+              className={`relative z-10 hidden ${
+                isCreateRoute ? "2xl:inline" : "sm:inline"
+              }`}
+            >
+              Support
+            </span>
           </button>
         </div>
       )}

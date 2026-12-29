@@ -5,11 +5,17 @@ import { DeveloperSupportWidget } from "@/components/support/developer-support-w
 import { EverletterGarden } from "@/components/support/everletter-garden";
 import { MAYA_QR_ASSET_PATH, SUPPORT_COPY } from "@/lib/support/config";
 
+const mockUsePathname = vi.fn(() => "/");
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
 describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", () => {
   const originalFetch = global.fetch;
   const originalMayaName = process.env.NEXT_PUBLIC_MAYA_ACCOUNT_NAME;
 
   beforeEach(() => {
+    mockUsePathname.mockReturnValue("/");
     process.env.NEXT_PUBLIC_MAYA_ACCOUNT_NAME = "Juan Dela Cruz";
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -142,6 +148,28 @@ describe("DeveloperSupportWidget bubble, modal flow, and Maya QR experience", ()
     expect(
       screen.getByRole("button", { name: /open developer support card/i })
     ).toBeInTheDocument();
+  });
+
+  it("lifts clear of the fixed Continue bar on /create and applies a gentle breathing effect while collapsed", () => {
+    mockUsePathname.mockReturnValue("/create");
+    render(<DeveloperSupportWidget />);
+
+    const trigger = screen.getByRole("button", {
+      name: /open developer support card/i,
+    });
+    const wrapper = trigger.parentElement;
+
+    expect(wrapper?.className).toContain(
+      "bottom-[calc(5rem+env(safe-area-inset-bottom))]"
+    );
+    expect(wrapper?.className).not.toContain("bottom-4 ");
+    expect(trigger.className).toContain("support-breathe");
+    expect(trigger.querySelector(".support-breathe-ring")).not.toBeNull();
+    expect(trigger.querySelector(".support-heart-breathe")).not.toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.className).not.toContain("support-breathe");
+    expect(trigger.querySelector(".support-breathe-ring")).toBeNull();
   });
 });
 

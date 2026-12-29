@@ -515,7 +515,10 @@
   .tap-bloom-aura,
   .tap-bloom-petal,
   .tap-bloom-sepal,
-  .tap-bloom-secret-reveal {
+  .tap-bloom-secret-reveal,
+  .support-breathe,
+  .support-breathe-ring,
+  .support-heart-breathe {
     animation: none !important;
     transition: none !important;
   }
@@ -590,4 +593,64 @@
 
 .tap-bloom-secret-reveal {
   animation: tap-bloom-message-in 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Developer Support Button Breathing Effect (GPU transform/opacity only) */
+@keyframes everletter-support-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes everletter-support-ring-breathe {
+  0% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes everletter-support-heart-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+.support-breathe {
+  animation: everletter-support-breathe 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.support-breathe-ring {
+  animation: everletter-support-ring-breathe 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.support-heart-breathe {
+  animation: everletter-support-heart-breathe 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.support-breathe:hover,
+.support-breathe:focus-visible,
+.support-breathe:hover .support-breathe-ring,
+.support-breathe:focus-visible .support-breathe-ring,
+.support-breathe:hover .support-heart-breathe,
+.support-breathe:focus-visible .support-heart-breathe {
+  animation-play-state: paused;
 }

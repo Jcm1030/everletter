@@ -1676,7 +1676,7 @@ export function LetterComposerPreview({
   }
 
   const wizardContent = (
-    <div ref={wizardTopRef} className="space-y-6 pb-28 lg:pb-14">
+    <div ref={wizardTopRef} className="space-y-6 pb-36 lg:pb-24">
       {/* Progress & Stage Stepper */}
       <WizardProgress
         currentStep={currentStep}
