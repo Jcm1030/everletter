@@ -71,9 +71,14 @@ describe("Language consistency, English default, and user-content preservation",
   it("switches UI chrome between English and Filipino, persists selection, and never overwrites user-authored letter fields", () => {
     render(
       <LocaleProvider initialLocale="en">
+        <SiteHeader />
         <LetterComposerPreview />
       </LocaleProvider>
     );
+
+    // Step panel should not render its own duplicate language toggle
+    expect(screen.queryByRole("button", { name: "Filipino" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "English" })).not.toBeInTheDocument();
 
     // Stage 1 -> Stage 2
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
@@ -99,8 +104,10 @@ describe("Language consistency, English default, and user-content preservation",
       "Thank you for saving the last cinnamon roll for me on rainy mornings.";
     fireEvent.change(bodyInput, { target: { value: customMessage } });
 
-    // Switch UI language to Filipino
-    fireEvent.click(screen.getByRole("button", { name: "Filipino" }));
+    // Switch UI language to Filipino via header toggle
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Header language: Filipino" })[0]
+    );
 
     expect(screen.getByText(/hakbang 4 ng 7/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/iyong liham/i)).toHaveValue(customMessage);
@@ -123,7 +130,9 @@ describe("Language consistency, English default, and user-content preservation",
     expect(screen.getByLabelText(/iyong lagda/i)).toHaveValue("Marco");
 
     // Switch back to English and verify UI chrome returns while user content stays identical
-    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Header language: English" })[0]
+    );
 
     expect(screen.getByText(/step 2 of 7/i)).toBeInTheDocument();
     expect(

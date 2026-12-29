@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Box, Check, Cloud, CloudOff, Loader2, RotateCcw } from "lucide-react";
-import { LanguageToggle, useLocale } from "@/components/i18n/locale-provider";
+import { useLocale } from "@/components/i18n/locale-provider";
 import { getStudioCopy } from "@/lib/i18n-copy";
 import { getGuidedWizardStages } from "@/lib/letters/drafts";
 
@@ -132,8 +132,6 @@ export function WizardProgress({
               <span>{copy.writingRoom.enter3DRoom}</span>
             </button>
           )}
-
-          <LanguageToggle compact />
         </div>
       </div>
 

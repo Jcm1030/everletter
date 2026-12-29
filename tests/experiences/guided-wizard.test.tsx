@@ -408,6 +408,8 @@ describe("Smart suggestions, draft validation, API deduplication, and draft priv
           // Ensure raw password is never stored; hashed instead
           expect(typeof payload.password_hash).toBe("string");
           expect(payload.password_hash).not.toBe("Secret123");
+          // authenticated role has INSERT (not UPDATE) grant on immutable client_draft_key
+          expect(payload).not.toHaveProperty("client_draft_key");
           return {
             eq: () => ({
               eq: () => ({

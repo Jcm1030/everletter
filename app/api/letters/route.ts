@@ -380,7 +380,6 @@ export async function POST(request: Request) {
       delivery_status: nextDeliveryStatus,
       delivery_cycle: nextDeliveryCycle,
       wizard_step: input.wizardStep,
-      client_draft_key: input.clientDraftKey,
       occasion_slug: input.occasionSlug,
       occasion: input.occasion,
       creation_mode: input.creationMode,
@@ -426,20 +425,34 @@ export async function POST(request: Request) {
           .single()
       : await supabase
           .from("letters")
-          .insert(writeRecord)
+          .insert({
+            ...writeRecord,
+            client_draft_key: input.clientDraftKey,
+          })
           .select(LETTER_SELECT_COLUMNS)
           .single();
 
     if (result.error || !result.data) {
+      const code = result.error?.code ?? "";
       const msg = result.error?.message?.toLowerCase() ?? "";
+      console.error("[api/letters] Failed to persist letter", {
+        action: input.action,
+        operation: existingRow ? "update" : "insert",
+        code,
+        message: result.error?.message ?? "No row returned",
+      });
       const isConflict =
+        code === "23505" ||
         msg.includes("while delivery is in progress") ||
         msg.includes("delivered letters");
       return NextResponse.json(
         {
-          error: isConflict
-            ? "This letter is currently delivering or has already been delivered."
-            : "Could not save your letter right now.",
+          error:
+            code === "23505"
+              ? "This draft was just updated. Please tap Confirm & Send again."
+              : isConflict
+                ? "This letter is currently delivering or has already been delivered."
+                : "Could not save your letter right now.",
         },
         { status: isConflict ? 409 : 500 }
       );
@@ -501,7 +514,10 @@ export async function POST(request: Request) {
       },
       { status: existingRow ? 200 : 201 }
     );
-  } catch {
+  } catch (err) {
+    console.error("[api/letters] Unexpected error saving letter", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return NextResponse.json(
       { error: "Could not save your letter right now." },
       { status: 500 }
