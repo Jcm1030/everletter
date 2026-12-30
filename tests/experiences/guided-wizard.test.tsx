@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as saveOrSendLetter, GET as listLetters } from "@/app/api/letters/route";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
@@ -533,5 +533,53 @@ describe("Smart suggestions, draft validation, API deduplication, and draft priv
     expect(
       screen.getByRole("link", { name: /open private link/i })
     ).toHaveAttribute("href", "/letter/tok-sent?from=%2Fdashboard");
+  });
+
+  it("ignores and clears a stale delivered draft in localStorage so the Send panel stays visible for the next letter", async () => {
+    window.localStorage.setItem(
+      "everletter:studio-draft",
+      JSON.stringify({
+        id: "99999999-9999-4999-8999-999999999999",
+        clientDraftKey: "88888888-8888-4888-8888-888888888888",
+        wizardStep: 7,
+        maxCompletedStep: 7,
+        deliveryStatus: "delivered",
+        status: "sent",
+        occasionSlug: "romantic-love",
+        recipientName: "Old Recipient",
+        recipient: "Dear Old Recipient,",
+        body: "Already sent body.",
+        closing: "Warmly,",
+        sender: "Sender",
+      })
+    );
+
+    render(<LetterComposerPreview />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/step 1 of 7/i)).toBeInTheDocument();
+    });
+
+    // Advance through the wizard to Stage 7 and confirm the Send panel is shown
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.change(screen.getByLabelText(/recipient name or nickname/i), {
+      target: { value: "New Recipient" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.change(screen.getByLabelText(/your letter/i), {
+      target: { value: "A fresh second letter." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+
+    expect(screen.getByText(/pre-send summary/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /seal & send letter/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/already been delivered/i)
+    ).not.toBeInTheDocument();
   });
 });

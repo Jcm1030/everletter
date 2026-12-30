@@ -456,6 +456,13 @@ export function LetterComposerPreview({
         setSelectedMusic(null);
       }
       setTrackInteractions(template.trackInteractions);
+      setLetterId(undefined);
+      setClientDraftKey(generateUuidV4());
+      setDeliveryStatus("draft");
+      setJustCompletedAction(null);
+      setSentShareUrl(null);
+      setSendError(null);
+      setRequiresAuth(false);
     },
     []
   );
@@ -548,7 +555,17 @@ export function LetterComposerPreview({
           const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw) as Partial<LetterDraftPayload>;
-            applyDraftPayload(parsed);
+            const isAlreadyCompleted =
+              parsed.status === "sent" ||
+              parsed.deliveryStatus === "delivered" ||
+              parsed.deliveryStatus === "scheduled" ||
+              parsed.deliveryStatus === "processing";
+            if (isAlreadyCompleted) {
+              // Never lock /create behind a previously sent or scheduled letter
+              window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+            } else {
+              applyDraftPayload(parsed);
+            }
           }
         } catch {
           // Ignore malformed stored drafts
@@ -623,6 +640,20 @@ export function LetterComposerPreview({
       hasPassword: hasExistingPassword,
     };
 
+    if (
+      sentShareUrl ||
+      deliveryStatus === "scheduled" ||
+      deliveryStatus === "processing" ||
+      deliveryStatus === "delivered"
+    ) {
+      try {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore storage removal errors
+      }
+      return;
+    }
+
     try {
       window.localStorage.setItem(
         DRAFT_STORAGE_KEY,
@@ -630,15 +661,6 @@ export function LetterComposerPreview({
       );
     } catch {
       // Ignore storage write errors
-    }
-
-    if (
-      sentShareUrl ||
-      deliveryStatus === "scheduled" ||
-      deliveryStatus === "processing" ||
-      deliveryStatus === "delivered"
-    ) {
-      return;
     }
 
     let cancelled = false;
@@ -1296,10 +1318,20 @@ export function LetterComposerPreview({
       setDeliveryStatus(nextStatus);
 
       if (data.scheduledDelivery || nextStatus === "scheduled") {
+        try {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {
+          // Ignore storage removal errors
+        }
         setSentShareUrl(null);
         setJustCompletedAction("scheduled");
         setSyncState("saved");
       } else if (data.shareUrl) {
+        try {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {
+          // Ignore storage removal errors
+        }
         setSentShareUrl(data.shareUrl);
         setJustCompletedAction("sent");
         setSyncState("saved");
@@ -2285,6 +2317,7 @@ export function LetterComposerPreview({
             sendError={sendError}
             requiresAuth={requiresAuth}
             sentShareUrl={sentShareUrl}
+            onStartFresh={handleStartFresh}
           />
         )}
       </div>

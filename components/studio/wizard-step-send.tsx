@@ -112,6 +112,7 @@ interface WizardStepSendProps {
   sendError: string | null;
   requiresAuth: boolean;
   sentShareUrl: string | null;
+  onStartFresh?: () => void;
 }
 
 export function WizardStepSend({
@@ -165,6 +166,7 @@ export function WizardStepSend({
   sendError,
   requiresAuth,
   sentShareUrl,
+  onStartFresh,
 }: WizardStepSendProps) {
   const { locale } = useLocale();
   const studioCopy = getStudioCopy(locale);
@@ -742,12 +744,23 @@ export function WizardStepSend({
               <p className="text-xs font-medium text-[#485a44]">
                 {copy.alreadyDeliveredBanner}
               </p>
-              <Link
-                href="/dashboard"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-[#c8a26b]/45 bg-white px-4 py-2 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
-              >
-                {copy.viewInMemories}
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                {onStartFresh && (
+                  <button
+                    type="button"
+                    onClick={onStartFresh}
+                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#9b3b54] px-4 py-2 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41]"
+                  >
+                    {studioCopy.startFreshBtn}
+                  </button>
+                )}
+                <Link
+                  href="/dashboard"
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-[#c8a26b]/45 bg-white px-4 py-2 text-xs font-semibold text-[#7c2b41] hover:bg-[#fdf3f4]"
+                >
+                  {copy.viewInMemories}
+                </Link>
+              </div>
             </div>
           ) : sentShareUrl ? (
             <div className="rounded-2xl border border-[#6f836a]/45 bg-[#eef3ec] p-5 space-y-3">
@@ -802,6 +815,15 @@ export function WizardStepSend({
                 >
                   {copy.viewInMemories}
                 </Link>
+                {onStartFresh && (
+                  <button
+                    type="button"
+                    onClick={onStartFresh}
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-[#c8a26b]/45 bg-[#fcf8f3] px-4 py-2 text-xs font-semibold text-[#2d1f24] hover:bg-[#f7dfe3]/50"
+                  >
+                    {studioCopy.startFreshBtn}
+                  </button>
+                )}
               </div>
             </div>
           ) : justCompletedAction === "scheduled" && scheduledUtcIso ? (
@@ -829,6 +851,15 @@ export function WizardStepSend({
                 >
                   {copy.viewInMemories}
                 </Link>
+                {onStartFresh && (
+                  <button
+                    type="button"
+                    onClick={onStartFresh}
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-[#c8a26b]/45 bg-white px-4 py-2 text-xs font-semibold text-[#2d1f24] hover:bg-[#f7dfe3]/50"
+                  >
+                    {studioCopy.startFreshBtn}
+                  </button>
+                )}
               </div>
             </div>
           ) : confirmOpen ? (
