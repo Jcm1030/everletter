@@ -94,7 +94,6 @@ export async function POST(request: Request) {
     if (
       !adminSupabase &&
       !letter &&
-      !lookupError &&
       serverSupabase &&
       typeof serverSupabase.rpc === "function"
     ) {

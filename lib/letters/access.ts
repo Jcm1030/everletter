@@ -252,12 +252,12 @@ export async function resolveLetterByToken(
       (tableData as Record<string, unknown> | null) ?? null;
     let lookupError = error;
 
-    // If RLS blocks anonymous table reads when SUPABASE_SERVICE_ROLE_KEY is unset,
-    // fall back to the privacy-gated get_shared_letter_by_token RPC.
+    // If anon/non-owner table reads are blocked (RLS returns empty OR Postgres returns
+    // 42501 permission denied) when SUPABASE_SERVICE_ROLE_KEY is unset, fall back to
+    // the privacy-gated get_shared_letter_by_token RPC.
     if (
       !adminSupabase &&
       !data &&
-      !lookupError &&
       serverSupabase &&
       typeof serverSupabase.rpc === "function"
     ) {
@@ -285,6 +285,13 @@ export async function resolveLetterByToken(
       deliveryStatus === "draft" ||
       deliveryStatus === "cancelled"
     ) {
+      if (lookupError) {
+        console.error("[letters/access] Failed to resolve shared letter", {
+          code: lookupError.code ?? "",
+          message: lookupError.message ?? "Unknown lookup error",
+          usedAdminClient: Boolean(adminSupabase),
+        });
+      }
       return {
         status: "unavailable",
         reason: "not_found",
@@ -421,7 +428,10 @@ export async function resolveLetterByToken(
         notifyOnOpen: Boolean(data.notify_on_open),
       },
     };
-  } catch {
+  } catch (err) {
+    console.error("[letters/access] Unexpected error resolving letter", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return {
       status: "unavailable",
       reason: "access_denied",

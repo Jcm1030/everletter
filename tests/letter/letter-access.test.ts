@@ -136,4 +136,62 @@ describe("Server-side letter access resolver", () => {
       reason: "access_denied",
     });
   });
+
+  it("falls back to get_shared_letter_by_token RPC when anon table read fails with 42501", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: "letter-rpc-1",
+          share_token: "MUAO8DvalidShareToken",
+          status: "sent",
+          delivery_status: "delivered",
+          occasion: "Anniversary & Monthsary",
+          sender_display_name: "With my love",
+          recipient_salutation: "Dear yannie,",
+          closing_line: "Always,",
+          body: "Happy anniversary!",
+          paper_tone: "ivory",
+          theme_config: {},
+          interactive_elements: [],
+          photos: [],
+          media_items: [],
+          allow_media_downloads: false,
+          music_provider: null,
+          music_url: null,
+          track_interactions: false,
+          notify_on_open: false,
+          scheduled_at: null,
+          expires_at: null,
+          has_password: false,
+        },
+      ],
+      error: null,
+    });
+
+    vi.mocked(getSupabaseServerClient).mockResolvedValue({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: null,
+              error: {
+                code: "42501",
+                message: "permission denied for table letters",
+              },
+            }),
+          }),
+        }),
+      }),
+      rpc,
+    } as unknown as Awaited<ReturnType<typeof getSupabaseServerClient>>);
+
+    const result = await resolveLetterByToken("MUAO8DvalidShareToken");
+    expect(rpc).toHaveBeenCalledWith("get_shared_letter_by_token", {
+      p_share_token: "MUAO8DvalidShareToken",
+    });
+    expect(result.status).toBe("granted");
+    if (result.status === "granted") {
+      expect(result.letter.body).toBe("Happy anniversary!");
+    }
+  });
 });
