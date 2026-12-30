@@ -240,6 +240,13 @@ export function DashboardShell({
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(
     null
   );
+  const [confirmDeleteLetterId, setConfirmDeleteLetterId] = useState<
+    string | null
+  >(null);
+  const [deletingLetterId, setDeletingLetterId] = useState<string | null>(null);
+  const [letterDeleteError, setLetterDeleteError] = useState<string | null>(
+    null
+  );
 
   const [activeTab, setActiveTab] = useState<MemoryFilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -498,6 +505,54 @@ export function DashboardShell({
       );
     } finally {
       setDeletingTemplateId(null);
+    }
+  }
+
+  async function handleDeleteLetter(id: string) {
+    setDeletingLetterId(id);
+    setLetterDeleteError(null);
+    try {
+      const res = await fetch(`/api/letters?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        deleted?: boolean;
+      };
+      if (!res.ok || data.deleted === false) {
+        setLetterDeleteError(
+          data.error ||
+            (isFil
+              ? "Hindi mabura ang liham ngayon."
+              : "Could not delete letter right now.")
+        );
+        return;
+      }
+
+      setLetterItems((prev) => prev.filter((item) => item.id !== id));
+      setConfirmDeleteLetterId((prev) => (prev === id ? null : prev));
+      setExpandedActivityId((prev) => (prev === id ? null : prev));
+      setRescheduleId((prev) => (prev === id ? null : prev));
+      setActivityEventsByLetter((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setActivityErrorByLetter((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } catch {
+      setLetterDeleteError(
+        isFil
+          ? "May problema sa koneksyon habang binubura ang liham."
+          : "Network error while deleting letter."
+      );
+    } finally {
+      setDeletingLetterId(null);
     }
   }
 
@@ -952,6 +1007,16 @@ export function DashboardShell({
                     </div>
                   )}
 
+                  {letterDeleteError && (
+                    <div
+                      role="alert"
+                      className="mt-3 flex items-start gap-2 rounded-xl border border-[#9b3b54]/35 bg-[#fdf3f4] px-3.5 py-2.5 text-xs text-[#7c2b41]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{letterDeleteError}</span>
+                    </div>
+                  )}
+
                   {letterItems.length === 0 ? (
                     <div className="mt-5 rounded-2xl border border-dashed border-[#c8a26b]/40 bg-[#f6efe6]/55 p-7 text-center">
                       <Mail className="mx-auto h-6 w-6 text-[#9b3b54]" aria-hidden="true" />
@@ -1001,6 +1066,12 @@ export function DashboardShell({
                         const itemTimezone = item.senderTimezone || getLocalTimeZone();
                         const isMutatingSchedule = scheduleActionLoadingId === item.id;
                         const isRescheduling = rescheduleId === item.id;
+                        const isConfirmingDelete = confirmDeleteLetterId === item.id;
+                        const isDeletingLetter = deletingLetterId === item.id;
+                        const recipientLabel =
+                          item.recipientName ||
+                          item.recipient ||
+                          (isFil ? "Tatanggap" : "Recipient");
 
                         const statusLabel =
                           effectiveStatus === "delivered"
@@ -1253,8 +1324,80 @@ export function DashboardShell({
                                     </Link>
                                   </>
                                 )}
+
+                                {effectiveStatus !== "processing" && !isConfirmingDelete && (
+                                  <button
+                                    type="button"
+                                    disabled={isDeletingLetter || isMutatingSchedule}
+                                    onClick={() => {
+                                      setLetterDeleteError(null);
+                                      if (rescheduleId === item.id) {
+                                        setRescheduleId(null);
+                                      }
+                                      setConfirmDeleteLetterId(item.id);
+                                    }}
+                                    aria-label={
+                                      isFil
+                                        ? `Burahin ang liham para kay ${recipientLabel}`
+                                        : `Delete letter to ${recipientLabel}`
+                                    }
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#9b3b54]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#9b3b54] hover:bg-[#fdf3f4] disabled:opacity-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>{isFil ? "Burahin" : "Delete"}</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
+
+                            {isConfirmingDelete && effectiveStatus !== "processing" && (
+                              <div
+                                role="region"
+                                aria-label={
+                                  isFil
+                                    ? `Kumpirmahin ang pagbura ng liham para kay ${recipientLabel}`
+                                    : `Confirm deleting letter to ${recipientLabel}`
+                                }
+                                className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#9b3b54]/35 bg-[#fdf3f4] p-3.5"
+                              >
+                                <p className="min-w-0 flex-1 text-xs leading-relaxed text-[#7c2b41]">
+                                  {effectiveStatus === "delivered"
+                                    ? isFil
+                                      ? "Permanenteng burahin ang liham na ito? Hindi na gagana ang pribadong link at mabubura ang mga nakakabit na alaala."
+                                      : "Permanently delete this letter? Its private link will stop working and linked keepsakes will be removed."
+                                    : isFil
+                                      ? "Permanenteng burahin ang liham na ito? Hindi na ito maibabalik."
+                                      : "Permanently delete this letter? This cannot be undone."}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isDeletingLetter}
+                                    onClick={() => handleDeleteLetter(item.id)}
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#9b3b54] px-4 py-2 text-xs font-semibold text-[#fcf8f3] hover:bg-[#7c2b41] disabled:opacity-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>
+                                      {isDeletingLetter
+                                        ? isFil
+                                          ? "Binubura..."
+                                          : "Deleting..."
+                                        : isFil
+                                          ? "Oo, burahin"
+                                          : "Confirm delete"}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isDeletingLetter}
+                                    onClick={() => setConfirmDeleteLetterId(null)}
+                                    className="inline-flex min-h-[44px] items-center rounded-full border border-[#c8a26b]/40 bg-white px-4 py-2 text-xs font-semibold text-[#5e4b51] hover:bg-[#fcf8f3] disabled:opacity-50"
+                                  >
+                                    {isFil ? "Kanselahin" : "Cancel"}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
 
                             {isRescheduling && (
                               <div className="mt-3 flex flex-wrap items-end gap-2.5 rounded-xl border border-[#c8a26b]/35 bg-[#fcf8f3] p-3.5">
