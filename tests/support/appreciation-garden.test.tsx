@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/navigation/site-header";
 import { GET as getPublicAppreciation } from "@/app/api/appreciation/route";
 import { POST as createDeveloperInvite } from "@/app/api/appreciation/invite/route";
 import {
-  GET as getOwnProfile,
+  POST as bootstrapOwnProfile,
   PATCH as patchOwnProfile,
 } from "@/app/api/appreciation/profile/route";
 import { POST as withdrawParticipation } from "@/app/api/appreciation/withdraw/route";
@@ -319,12 +319,16 @@ describe("Garden of Appreciation API routes & authorization", () => {
       },
     } as unknown as ReturnType<typeof getSupabaseAdminClient>);
 
-    const ownRes = await getOwnProfile(
-      new Request(
-        `http://localhost:3000/api/appreciation/profile?invite=${encodeURIComponent(rawToken)}`
-      )
+    const ownRes = await bootstrapOwnProfile(
+      new Request("http://localhost:3000/api/appreciation/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ manageToken: rawToken }),
+      })
     );
     expect(ownRes.status).toBe(200);
+    expect(ownRes.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(ownRes.headers.get("set-cookie")).toContain("Path=/api/appreciation");
     const ownJson = (await ownRes.json()) as { profile: SupporterOwnProfile };
     expect(ownJson.profile.verificationStatus).toBe("CONFIRMED");
 

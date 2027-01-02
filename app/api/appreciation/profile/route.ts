@@ -10,8 +10,10 @@ import {
 } from "@/lib/security/rate-limit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  isValidTokenFormat,
   mapSupporterProfileRow,
   resolveSupporterProfileAccess,
+  SUPPORTER_MANAGE_COOKIE,
 } from "@/lib/support/appreciation-server";
 import { sanitizeAppreciationProfilePatch } from "@/lib/support/appreciation-types";
 
@@ -22,11 +24,73 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(
-    {
-      profile: access.profile,
-    },
-    { status: 200 }
+    { profile: access.profile },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
   );
+}
+
+export async function POST(request: Request) {
+  const csrf = verifySameOriginAndJsonRequest(request);
+  if (!csrf.valid) {
+    return csrfForbiddenResponse(csrf);
+  }
+
+  const clientIp = getClientIpFromRequest(request);
+  const rateDecision = await enforceRateLimitPolicies([
+    {
+      namespace: "appreciation_invite_bootstrap_ip",
+      keyParts: [clientIp],
+      limit: 20,
+      windowSeconds: 3600,
+    },
+  ]);
+  if (!rateDecision.allowed) {
+    return rateLimitExceededResponse(rateDecision, {
+      error: "Too many invite verification attempts. Please try again later.",
+    });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  const record =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  const inviteToken = isValidTokenFormat(
+    typeof record.manageToken === "string" ? record.manageToken : null
+  )
+    ? (record.manageToken as string).trim()
+    : null;
+
+  if (!inviteToken) {
+    return NextResponse.json({ error: "A valid supporter invite is required." }, { status: 400 });
+  }
+
+  const access = await resolveSupporterProfileAccess({
+    request,
+    explicitToken: inviteToken,
+  });
+  if (!access || access.via !== "token") {
+    return NextResponse.json({ error: "Supporter invite is invalid or expired." }, { status: 401 });
+  }
+
+  const response = NextResponse.json(
+    { profile: access.profile },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } }
+  );
+  response.cookies.set(SUPPORTER_MANAGE_COOKIE, inviteToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/api/appreciation",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+  return response;
 }
 
 export async function PATCH(request: Request) {
